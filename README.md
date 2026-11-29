@@ -4,7 +4,7 @@
 
 A mod for [HellForge](https://github.com/SkyeShade/HellForge) allowing you to bring up to a maximum of 20 stratagems. It reuses the existing stratagem widget on the loadout screen for seamless selection.
 
-**Requires HellForge 0.4.0-beta or later. Built and tested on HellForge 0.4.0-beta and 0.5.0-beta, for game build 25480438. Tested solo and in co-op.**
+**Requires HellForge 0.5.0-beta or later, for game build 25480438.**
 
 ## Preview
 
@@ -38,37 +38,26 @@ On the loadout screen the slots are in rows of four. With 2 or more rows the car
 
 ## Settings
 
-The settings are in `more-stratagem-slots.ini` in your HellForge `mods` folder, which is `%USERPROFILE%\Documents\HellForge\mods` with the default install location.
+Press F10 in the game to open the settings. Change what you like and press APPLY. Your settings are saved and apply without restarting the game. APPLY is off during a mission and while one loads. The number of stratagem slots and the collapse settings show the next time the loadout screen opens.
 
-HellForge's sandbox (on by default) doesn't let mods create files, so you make the settings file yourself from the template that comes with the mod. Close the game first.
+In co-op everyone uses the host's number of stratagem slots and page lock, so every player in the lobby has the same number of slots. Your own come back when you play on your own or host. When the host has fewer slots than you, the stratagems that don't fit are kept and come back once you have the room again.
 
-1. Open the folder HellForge is installed in, then its `mods` folder.
-
-   <img src="assets/settings-tutorial/step1.png" width="600">
-
-2. Open the mod's zip, which is also in this `mods` folder. Its name depends on where you downloaded it. Copy `more-stratagem-slots.template.ini` from there into the `mods` folder. Rename the copy to `more-stratagem-slots.ini`, and it should now sit beside the mod's zip.
-
-   <img src="assets/settings-tutorial/step2.png" width="600">
-
-3. Open `more-stratagem-slots.ini` with a text editor, change a value and save. Changes apply the next time the game starts.
-
-With the sandbox off, the mod creates `more-stratagem-slots.ini` with the defaults the first time the game starts with the mod switched on, and you can skip step 2.
+The settings are saved in `more-stratagem-slots.ini` in the `userdata\environment\Local\HellForgeMods` folder inside the folder HellForge is installed in, `%USERPROFILE%\Documents\HellForge\userdata\environment\Local\HellForgeMods` by default. You can also edit that file with a text editor, but only while the game is closed.
 
 | Setting             | Default | Description                                                                                                                                                                                             |
 | ------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `slots`             | `8`     | The number of stratagem slots in the loadout, from 4 to 20. See below the table for what 4 does.                                                                                                        |
+| `slots`             | `8`     | The number of stratagem slots in the loadout, from 4 to 20. In co-op the host's is used. See below the table for what 4 does.                                                                           |
 | `collapse`          | `on`    | Collapses a loadout of many rows on the loadout screen (see [Usage](#usage)). With `off` the card always shows every row and has no bar.                                                                |
 | `collapse_rows`     | `2`     | How many rows of four a loadout needs to be collapsed, from 2 to 5.                                                                                                                                     |
 | `collapse_animate`  | `on`    | Opens and closes the collapsed rows over a moment. With `off` they show and hide at once.                                                                                                               |
 | `page_prev`         | `Q`     | The key for the previous page, while the stratagem list is open. A letter, a digit, or a Windows virtual-key code.                                                                                      |
 | `page_next`         | `E`     | The key for the next page.                                                                                                                                                                              |
-| `page_wheel`        | `on`    | Allows the mouse wheel to switch pages while the stratagem list is open: wheel up is the next page and wheel down the previous one.                                                                     |
-| `page_wheel_invert` | `off`   | Turns the mouse wheel around: wheel up is the previous page and wheel down the next one. Only takes effect with `page_wheel` on.                                                                        |
-| `page_lock`         | `off`   | Stops you from switching pages while a stratagem is in your hand or being called in. With `off` you can switch at any time, and a stratagem in your hand stays in the list until it has been called in. |
+| `page_wheel`        | `on`    | Allows the mouse wheel to switch pages while the stratagem list is open. Wheel up is the next page and wheel down the previous one.                                                                     |
+| `page_wheel_invert` | `off`   | Turns the mouse wheel around, so wheel up is the previous page and wheel down the next one. Only takes effect with `page_wheel` on.                                                                     |
+| `page_lock`         | `off`   | Stops you from switching pages while a stratagem is in your hand or being called in. With `off` you can switch at any time, and a stratagem in your hand stays in the list until it has been called in. In co-op the host's is used. |
 | `page_added`        | `on`    | Puts stratagems that other mods add to your list during a mission in the pages after your own. With `off` they stay on every page, which leaves less room for yours.                                    |
 | `page_rearm`        | `on`    | Shows Eagle Rearm on every page once an Eagle has spent a use, so you can rearm from any page. With `off` it only shows on the pages that hold an Eagle. Either way it rearms the Eagles on every page. |
-
-A settings file made by an older version doesn't have the newer settings, and the mod uses their defaults. To change one, add its line yourself (`page_rearm = off`, for example). Or, with the game closed, replace the file with a fresh copy of the template from the mod's zip, which has every setting. With the sandbox off, deleting the file is enough, and the mod writes a new one the next time the game starts.
+| `menu_key`          | `F10`   | The key that opens and closes the settings menu. A letter, a digit, F1 to F24, or a Windows virtual-key code. A new key works the next time the game starts.                                             |
 
 The game's stratagem list holds 16 at most, including its own (Reinforce, Resupply, SOS Beacon and so on). When your stratagems don't fit, they are split into pages. Only the page shown can be called in, and each stratagem keeps its uses and cooldown while on another page.
 
@@ -76,15 +65,17 @@ With `slots = 4` the loadout screen stays the game's default, leaving only the p
 
 ### Upgrading from an older version
 
+Before 0.4.0 the settings were in `more-stratagem-slots.ini` in your HellForge `mods` folder. As long as that file is there, the mod copies its settings into the new settings file each time the game starts, which replaces what you change in the menu. Start the game once, then delete the old file.
+
 Since 0.3.2, `slots = 4` no longer switches the mod off. To turn the mod off, switch it off on the launcher's Mods page.
 
-`per_row` and `page_hold` from older versions are no longer read, so you can delete their lines.
+`per_row` and `page_hold` from older versions are no longer read.
 
 ## Troubleshooting
 
-### The settings file isn't there
+### My changes in the menu are gone after a restart
 
-HellForge's sandbox (on by default) stops the mod from making it, so you copy it from the template yourself. The steps are under [Settings](#settings).
+You still have `more-stratagem-slots.ini` from an older version in your HellForge `mods` folder, and it replaces your settings each time the game starts. Delete it.
 
 ### The game is stuck at "build mods"
 
@@ -94,8 +85,8 @@ The first time the game starts with a mod that is built from source, HellForge d
 
 Other HellForge code mods can read the slots past the first four with the functions in [`more_stratagem_slots.h`](more-stratagem-slots/src/more_stratagem_slots.h). Look them up in `stratagem_slots.dll` with `GetProcAddress` once the game has loaded.
 
-- `mss_slots` gives the number of slots the player set.
-- `mss_get_slots` gives a loadout card's slots, 5 and up included.
+- `mss_slots` gives the number of slots in force, which can change while the game runs.
+- `mss_get_slots` gives a loadout card's slots, 5 and up included. A card keeps the number of slots it was built with.
 - `mss_page`, `mss_page_count`, `mss_picks` and `mss_set_page` cover the pages during a mission.
 
 Setting a slot needs nothing from this mod. Call the game's slot setter with slot 4 and up, as you would for the first four, and the mod puts the stratagem in its extra slots.

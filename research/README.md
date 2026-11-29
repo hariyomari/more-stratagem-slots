@@ -51,6 +51,9 @@ above four (default 8), for game build 25480438
 - `loadout-fold-findings.md`: how the loadout card draws a plain rectangle and tests the cursor against a node, what
   the card's input handler returns, when the cards are built, and what Dedicated Melee Slot hooks and where its pick
   box goes. The reason for 0.3.0's fold strip.
+- `live-slots-findings.md`: changing `slots` without a restart and following the host's count in co-op (0.4.0
+  research). Where settings can be saved during a session, the settings screens HellForge and other mods offer, and
+  what the mod's loadout code would need.
 
 ## Test mod (not in this repository)
 
