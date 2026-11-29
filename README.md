@@ -34,13 +34,15 @@ By default, you can press Q/E or MWHEEL UP/DOWN to scroll through the list of pa
 
 The controls can be configured in the settings (see [Settings](#settings)).
 
-On the loadout screen the slots are in rows of four. With 2 or more rows the card starts collapsed: it shows the first row, and a bar under it with the number of slots it hides (SHOW [+12] for 16 slots). Click the bar to show the other rows, and click it again (HIDE [-12]) to hide them.
+On the loadout screen the slots are in rows of four. With 2 or more rows the card starts collapsed: it shows the first row, and a bar under it with the number of slots it hides (SHOW [+12] for 16 slots). Click the bar to show the other rows, and click it again (HIDE [-12]) to hide them. Each card has its own bar, so you can show or hide the rows of other players' cards too.
+
+Your own card has a bar under its slots with the number of stratagem slots in it. Click - or +, use the mouse wheel over it, or click the number, type a new one and press Enter. Every card on the screen follows at once, and a slot you take away is emptied. In co-op only the host has the bar.
 
 ## Settings
 
-Press F10 in the game to open the settings. Change what you like and press APPLY. Your settings are saved and apply without restarting the game. APPLY is off during a mission and while one loads. The number of stratagem slots and the collapse settings show the next time the loadout screen opens.
+Press Ctrl and + in the game to open the settings (the + of the main keyboard or the numpad). Change what you like and press APPLY. Your settings are saved and apply without restarting the game. During a mission the number of stratagem slots, page lock and added stratagems in pages wait until it's over.
 
-In co-op everyone uses the host's number of stratagem slots and page lock, so every player in the lobby has the same number of slots. Your own come back when you play on your own or host. When the host has fewer slots than you, the stratagems that don't fit are kept and come back once you have the room again.
+In co-op everyone uses the host's number of stratagem slots and page lock, so every player in the lobby has the same number of slots. Your own come back when you play on your own or host.
 
 The settings are saved in `more-stratagem-slots.ini` in the `userdata\environment\Local\HellForgeMods` folder inside the folder HellForge is installed in, `%USERPROFILE%\Documents\HellForge\userdata\environment\Local\HellForgeMods` by default. You can also edit that file with a text editor, but only while the game is closed.
 
@@ -57,7 +59,7 @@ The settings are saved in `more-stratagem-slots.ini` in the `userdata\environmen
 | `page_lock`         | `off`   | Stops you from switching pages while a stratagem is in your hand or being called in. With `off` you can switch at any time, and a stratagem in your hand stays in the list until it has been called in. In co-op the host's is used. |
 | `page_added`        | `on`    | Puts stratagems that other mods add to your list during a mission in the pages after your own. With `off` they stay on every page, which leaves less room for yours.                                    |
 | `page_rearm`        | `on`    | Shows Eagle Rearm on every page once an Eagle has spent a use, so you can rearm from any page. With `off` it only shows on the pages that hold an Eagle. Either way it rearms the Eagles on every page. |
-| `menu_key`          | `F10`   | The key that opens and closes the settings menu. A letter, a digit, F1 to F24, or a Windows virtual-key code. A new key works the next time the game starts.                                             |
+| `menu_key`          | `Ctrl+Plus` | The keys that open and close the settings menu. A key as for the page keys, F1 to F24, Plus or Minus, with `Ctrl+`, `Shift+` or `Alt+` in front if you like (`Ctrl+Shift+M`, `F7`). |
 
 The game's stratagem list holds 16 at most, including its own (Reinforce, Resupply, SOS Beacon and so on). When your stratagems don't fit, they are split into pages. Only the page shown can be called in, and each stratagem keeps its uses and cooldown while on another page.
 

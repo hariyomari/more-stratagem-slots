@@ -214,3 +214,37 @@ In `more-stratagem-slots/src/stratagem_slots.c`. The sections "settings", "the h
 - Co-op, a host at 12 and a joiner at 8. The joiner's next loadout screen shows 12 and the host's page lock, and goes
   back to 8 after leaving. A late joiner gets the host's count too.
 - A drop-in mid-mission. Does the row arrive before the joiner's loadout screen is built?
+
+## After the first tests (2026-11-29)
+
+Tested in game, solo and with two installations in co-op, joining late on the loadout screen and in a mission. These
+replace parts of "What was built" above.
+
+- **The count changes on an open loadout screen.** Every card builds all 16 extra slots and shows the count in force
+  (`Recount`), so the per-card count from the build (`build_extra`) only matters for a card the hooks didn't see built.
+  A slot taken away is emptied, and the local card is committed again to cut the record.
+- **No kept picks.** They are gone: after an abort the game handed back an empty loadout, and the kept picks filled
+  slots 5 to 20 while the first four stayed empty. The `kept` line of a settings file from a test build is not read.
+- **A count control on the local card**, under the fold strip: -, the count and +, outlined like the strip. A click,
+  the mouse wheel over it (the wheel's low-level hook), or the count typed after a click on it. While typing, a
+  low-level keyboard hook on the same thread takes every key (Windows keys and Alt+Tab aside), and lets go 250 ms after
+  the card stops updating. Hidden while joined; off during a mission.
+- **Hover on the control** keeps its last value while a part waits for its layout (a frame drawn thicker makes its box
+  wait a frame), as the strip's does. Without it the outlines flickered and clicks and the wheel were missed.
+- **A fold per card.** Each card's strip folds that card only. Another player's card takes no input of the game's, so
+  its strip's click is read from the left button while the mouse is over it.
+- **The booster picker** (picker mode 5; its close sets the mode back to 0) lays the card out as the stratagem picker
+  does, one row: the game's four with the booster box, no strip and no control.
+- **The menu key** takes Ctrl, Shift and Alt (`Ctrl+Plus` by default, the numpad's + too). A screen's own key can't
+  have modifiers, so the screen has none and the mod watches the keys (`MenuKeyTick`); a new key works at once.
+- **Apply during a mission.** The page keys, the wheel, `page_rearm` and the collapse settings apply at once; slots,
+  `page_lock` and `page_added` wait for the mission's end, and their rows say so.
+- **The menu leaves the game moving.** HellForge's `backdrop` is a still of the frame the screen opened on, which looked
+  like the game had paused; the menu dims the screen with a plain rectangle instead. It is also smaller (720 units
+  wide, centred).
+- **The menu, redesigned from a mockup** (2026-11-29). 460 units wide, lower case, greys, the game's two
+  faces (no italic: HellForge's screens have none). Groups "loadout", "paging" and "menu"; every control 92 units wide.
+  A hover card at the mouse over any row: the default in the heavier face, then the description. A solid crown beside
+  slots and page lock (grey: shared in co-op; gold: using the host's), an asterisk on a row changed but not applied, the
+  mouse wheel on the number rows, the version (read from `hellforge-mod.json`) beside the title, and dragging by the
+  title line. No setting needs a restart.
