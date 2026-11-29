@@ -17,7 +17,8 @@
  * count first goes above 4). The pages and the guards on the limit of 16 still do, for what other mods add to the list.
  * Settings (see "settings"): read at the start, changed in the game by the settings menu (see "the settings menu") and
  * saved under the game's %LOCALAPPDATA%, with slots and page_lock following the host in co-op (see "the host's
- * settings"). Each loadout card keeps the count it was built with, so a new count shows at the next loadout screen.
+ * settings"). Every loadout card builds all 16 extra slots and shows the count in force, following a change at once
+ * (Recount); the local card has a count control under its slots (see "the count control").
  *
  * game.dll 25480438; research and RVAs in research/README.md ("The loadout card"):
  *   panel P = card + 23416. P + 36544: the 4 slot widgets (0x12A8 each, type at +0x128C). The panel's fields continue
@@ -796,7 +797,7 @@ static void BuildStrip(Panel* p, uint64_t want, const char* how)
              p->strip_ok ? "" : " (not in use at this count)");
 }
 
-/* ---- the count control (prototype) ------------------------------------------------------------------------------- */
+/* ---- the count control ------------------------------------------------------------------------------------------- */
 
 /* A bar under the strip on the local player's card: "-", the count, "+". A click on - or +, the mouse wheel over the
  * bar, or a number typed after a click on the count changes the player's own slots, as the settings menu does (saved,

@@ -44,15 +44,15 @@ typedef struct MssPick
 
 /* MSS_VERSION of this DLL (1 or more), or 0 when the mod did not start. */
 typedef uint32_t (*MssVersionFn)(void);
-/* The stratagem slots in force (4 to 20): the player's own setting, or the host's while joined in co-op. 4 means the
- * loadout screen is the game's own, with no extra slots. It can change while the game runs (the settings menu, joining
- * or leaving a host), and a loadout card keeps the count it was built with: ask mss_get_slots for a card's. */
+/* The stratagem slots in force (4 to 20): the player's own setting, or the host's while joined in co-op. 4 means no
+ * extra slots. It can change while the game runs (the settings menu, the loadout card's count control, joining or
+ * leaving a host; never during a mission or its loading), and an open loadout screen's cards follow it at once: call it
+ * again rather than keep it. */
 typedef uint32_t (*MssSlotsFn)(void);
 /* A loadout card's slots, in order (index 0 is slot 1): each slot's stratagem, 0 when it is empty, or MSS_SLOT_LOCKED.
- * card is the loadout card the game's setter takes. Writes min(capacity, n) types and returns n, the card's slots (the
- * count when it was built, which mss_slots() may no longer be), or returns 0 and writes nothing when this mod has no
- * extra slots on that card (it is not the loadout screen's, the screen's slots are not built yet, or it was built with
- * 4 slots: the card is the game's). */
+ * card is the loadout card the game's setter takes. Writes min(capacity, n) types and returns n, the card's slots
+ * (mss_slots(), once the card has followed a change), or returns 0 and writes nothing when this mod has no extra slots
+ * on that card (it is not the loadout screen's, the screen's slots are not built yet, or the count is 4). */
 typedef uint32_t (*MssGetSlotsFn)(const void* card, uint32_t* types, uint32_t capacity);
 /* The local player's pages in this mission: the page shown, from 0, and how many there are. mss_page_count() is 0 when
  * there are no pages (not in a mission, the mission is over, or this mission's picks were not the local player's), and
