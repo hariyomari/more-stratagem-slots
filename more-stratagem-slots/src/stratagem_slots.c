@@ -13,8 +13,11 @@
  * picks take turns in it a page at a time (Q/E while the list is open); the rest wait in this mod with their uses and
  * cooldowns. See "pages". The page changes at any time: a stratagem in hand stays in the list through the change. See
  * "the stratagem in hand".
- * Four slots (slots = 4): no extra slots, so the loadout screen is left to the game (none of its hooks go in, and its
- * code is not checked). The pages and the guards on the limit of 16 still do, for what other mods add to the list.
+ * Four slots (slots = 4): no extra slots, so the loadout screen is left to the game (none of its hooks go in until the
+ * count first goes above 4). The pages and the guards on the limit of 16 still do, for what other mods add to the list.
+ * Settings (see "settings"): read at the start, changed in the game by the settings menu (see "the settings menu") and
+ * saved under the game's %LOCALAPPDATA%, with slots and page_lock following the host in co-op (see "the host's
+ * settings"). Each loadout card keeps the count it was built with, so a new count shows at the next loadout screen.
  *
  * game.dll 25480438; research and RVAs in research/README.md ("The loadout card"):
  *   panel P = card + 23416. P + 36544: the 4 slot widgets (0x12A8 each, type at +0x128C). The panel's fields continue
@@ -23,6 +26,7 @@
  *   LoadoutCard_BuildPanel(P) 0x1893F30 builds the panel; LoadoutCard_RefreshFromLoadout(P, loadout, expanded, force)
  *   0x1895A20 fills the four from the record; LoadoutScreen_CommitSlotsToLoadout(P, loadout) 0x18966A0 clears the
  *   record's slots and writes the four back, each with its uses (base + ship upgrades). */
+#include <stdio.h>
 #include <string.h>
 #include <windows.h>
 #include "hellforge_mod.h"
@@ -54,6 +58,8 @@
 #define RVA_NAV 0x18950B0u            /* (P, input, _, nav on): directions and the click; 2/1 open the picker */
 #define RVA_SET_FOCUS 0x1895770u      /* (P, index) */
 #define RVA_SET_SLOT 0x189D050u       /* (card, slot, stable id): ignores slot >= 4 */
+#define RVA_COMMIT_BROADCAST 0x189D120u /* LobbyCard_CommitAndBroadcast(card, -1): commits the card's slots into its record
+                                       * (card + 126448) and sends the loadout to the other players, as after a pick */
 #define RVA_OPEN_PICKER 0x146E9D0u    /* (screen): mode screen + 10264, target slot screen + 10268 = the focus */
 #define RVA_CLOSE_PICKER 0x146F3B0u   /* (screen, _) */
 #define RVA_PICKER_INPUT 0x146E0A0u   /* (screen, input): a pick in stratagem mode sets the slot, commits, advances */
@@ -162,8 +168,8 @@ static const struct { uint32_t rva; const char* pattern; const char* name; } kCo
 };
 #define CODE_COUNT (sizeof kCode / sizeof kCode[0])
 
-/* The loadout screen's code: only for the extra slots (slots = 5 or more). At 4 the loadout screen is the game's
- * own, and the mod neither hooks nor checks it. */
+/* The loadout screen's code: only for the extra slots. It is checked at the start whatever the count, and hooked once
+ * the count first goes above 4; until then the loadout screen is the game's own. */
 static const struct { uint32_t rva; const char* pattern; const char* name; } kLoadoutCode[] = {
     { RVA_REFRESH, "40 55 56 41 54 41 55 48 8D AC 24 78 F0 FF FF B8 88 10 00 00 E8 ?? ?? ?? ?? 48 2B E0", "refresh" },
     { RVA_BUILD_PANEL, "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 55 41 54 41 55 41 56 41 57 48 8D 68 A1 48 81 EC B0", "build panel" },
@@ -189,6 +195,11 @@ static const struct { uint32_t rva; const char* pattern; const char* name; } kLo
     { RVA_SCREEN_CARDS, "48 8D B7 ?? ?? ?? ??", "loadout screen's cards" },
 };
 #define LOADOUT_CODE_COUNT (sizeof kLoadoutCode / sizeof kLoadoutCode[0])
+
+/* The card's commit and send: without it a card's record is not cut to a lower count (or given back the picks kept
+ * past it) until the player picks a stratagem. */
+static const char kCommitBroadcastCode[] = "40 55 53 57 41 56 48 8D AC 24 08 F3 FF FF 48 81 EC F8 0D 00 00 48 8B 05 ?? ?? ?? ?? "
+                                           "48 33 C4";
 
 /* The page label's code: without it the pages still work, with no label. */
 static const struct { uint32_t rva; const char* pattern; const char* name; } kLabelCode[] = {
@@ -278,6 +289,7 @@ static const char kBallEndedCode[] = "41 56 48 83 EC 50 3B 15 ?? ?? ?? ?? 4D 8B 
 
 /* The card and the loadout screen */
 #define CARD_PANEL 23416u
+#define CARD_RECORD 126448u         /* u64: the card's loadout record, which LobbyCard_CommitAndBroadcast commits into */
 #define SCREEN_PICKER_MODE 10264u   /* 10: stratagems */
 #define SCREEN_PICKER_SLOT 10268u
 #define CARD_MODE 112664u           /* 0: the loadout panel (1: another view) */
@@ -394,6 +406,7 @@ typedef uint64_t (*HoverFn)(uint8_t* panel, uint64_t unused, uint8_t cursor_off)
 typedef uint64_t (*NavFn)(uint8_t* panel, uint8_t* input, uint64_t unused, uint8_t nav_on);
 typedef uint64_t (*SetFocusFn)(uint8_t* panel, uint32_t index);
 typedef void (*SetSlotFn)(uint8_t* card, uint32_t slot, uint32_t stable);
+typedef uint64_t (*CommitBroadcastFn)(uint8_t* card, int64_t target);
 typedef double (*OpenPickerFn)(uint8_t* screen, uint64_t unused);
 typedef uint64_t (*ClosePickerFn)(uint8_t* screen, uint64_t unused);
 typedef uint8_t (*PickerInputFn)(uint8_t* screen, uint64_t input);
@@ -430,13 +443,16 @@ typedef void (*BallEndedFn)(uint64_t unused, uint32_t player, uint32_t* ball);
 typedef struct
 {
     uint8_t* panel;
-    uint8_t* widgets; /* extra_count widgets of WIDGET_SIZE */
+    uint8_t* widgets; /* MAX_EXTRA widgets of WIDGET_SIZE, of which the first `extra` are in use */
+    uint32_t extra;   /* the extra slots the panel was built with (the count then, which may change after) */
+    uint32_t rows;    /* ... and their rows under the game's four */
+    uint32_t build_extra; /* the count when BuildPanel last built it (0: the card stays the game's until its next build) */
     int built;        /* initialised and linked under the panel since its last build */
     int failed;       /* not linked: see BuildExtras */
     int focus;        /* the focused extra slot, or -1 */
     int hover;        /* the extra slot under the mouse, or -1 */
     int pick_row;     /* PlaceSlots: the row the picker shows, or -1 */
-    uint8_t* strip;   /* the fold strip's nodes (STRIP_BYTES, after the widgets) */
+    uint8_t* strip;   /* the fold strip's nodes (STRIP_BYTES, after the MAX_EXTRA widgets) */
     int strip_ok;     /* ... made and linked under the panel since its last build */
     int strip_focus;  /* the strip has the focus (and no extra slot has) */
     int strip_hover;  /* the cursor is over the strip */
@@ -450,11 +466,11 @@ typedef struct
 static const HfApi* hf;
 static HfMod* self;
 static uintptr_t game;
-static uint32_t g_slots = 8, g_extra = 4;
+static uint32_t g_slots = 8, g_extra = 4; /* the count in force: the next loadout card built takes it */
 static int g_fold_set = 1;        /* collapse: loadouts of many rows have the fold strip */
 static uint32_t g_fold_rows = 2;  /* collapse_rows: ... those of this many rows or more */
 static int g_fold_animate = 1;    /* collapse_animate: the rows open and close over FOLD_SECONDS, not at once */
-static int g_fold_on;             /* ... and this one has, and the strip's code matched */
+static int g_fold_on;             /* the strip's code matched (a card gets a strip by the settings at its build) */
 static int g_frame_on;            /* ... and its outline's */
 static int g_folded = 1;          /* the rows under the game's four are hidden: on every card, from each screen's build */
 
@@ -468,8 +484,14 @@ static NodeAddChildFn node_add_child;
 static NodeVec2Fn node_set_size;
 static NodeInitFn node_init;
 static FrameInitFn frame_init;
-static uint32_t g_rows; /* rows under the game's four (1 or more) */
 static SpecialModeFn special_mode;
+static CommitBroadcastFn commit_broadcast; /* NULL: its code did not match */
+static int g_loadout_code;        /* the loadout screen's code matched: the count can go above 4 */
+static int g_loadout_hooked;      /* ... and its hooks are in */
+static int g_late_hooks;          /* they went in after the first loadout screen may have been built */
+static uint32_t g_kept[MAX_EXTRA]; /* the local player's picks past a lower count, by their place after the first four
+                                   * (0: none), kept for when the count goes up again; saved in the settings file */
+static int g_kept_dirty;          /* g_kept changed: the settings file is written again */
 static HoverFn g_hover;
 static NavFn g_nav;
 static SetFocusFn g_set_focus;
@@ -533,9 +555,10 @@ static uint8_t g_saved[MAX_EXTRA * LOADOUT_SLOT]; /* Commit: the record's extra 
 
 /* Log lines per kind, so a session's log shows the first few of each without filling up. */
 enum { LOG_BUILD, LOG_REFRESH, LOG_COMMIT, LOG_PICK, LOG_GUARD, LOG_PAGE, LOG_LABEL, LOG_COPY, LOG_EAGLE, LOG_ROWS,
-       LOG_WHEEL, LOG_PARK, LOG_HAND, LOG_HUD, LOG_REARM, LOG_FOLD, LOG_REMOTE, LOG_KINDS };
+       LOG_WHEEL, LOG_PARK, LOG_HAND, LOG_HUD, LOG_REARM, LOG_FOLD, LOG_REMOTE, LOG_SETTINGS, LOG_TRIM, LOG_KINDS };
 static uint32_t g_logged[LOG_KINDS];
-static const uint32_t kLogLimit[LOG_KINDS] = { 16, 16, 40, 60, 40, 500, 24, 6, 40, 600, 12, 120, 600, 200, 120, 40, 60 };
+static const uint32_t kLogLimit[LOG_KINDS] = { 16, 16, 40, 60, 40, 500, 24, 6, 40, 600, 12, 120, 600, 200, 120, 40, 60,
+                                               200, 60 };
 #define LOG_ONCE(kind, ...) do { if (g_logged[kind] < kLogLimit[kind]) { g_logged[kind]++; hf->log(self, __VA_ARGS__); } } while (0)
 
 static uint32_t Get32(const uint8_t* at) { uint32_t v; memcpy(&v, at, 4); return v; }
@@ -552,6 +575,7 @@ static uint64_t Vec2(float x, float y)
 }
 
 static uint8_t* Extra(const Panel* p, uint32_t k) { return p->widgets + (size_t)k * WIDGET_SIZE; }
+static uint32_t PanelSlots(const Panel* p) { return GAME_SLOTS + p->extra; }
 static uint8_t* GameSlot(uint8_t* panel, uint32_t i) { return panel + PANEL_SLOTS + (size_t)i * WIDGET_SIZE; }
 
 /* ---- the extra widgets ------------------------------------------------------------------------------------------- */
@@ -564,12 +588,13 @@ static Panel* FindPanel(const uint8_t* panel)
 }
 
 /* A table entry for the panel. When the table is full the oldest entry is reused; its widgets stay allocated (a panel
- * that still exists may point at them), so a panel that comes back costs about 19 KB per 4 extra slots. */
+ * that still exists may point at them). Each entry has room for MAX_EXTRA widgets (about 75 KB), whatever the count:
+ * a panel that comes back at the same address is built again in the same memory, with the count of that time. */
 static Panel* AddPanel(uint8_t* panel)
 {
     Panel* p = FindPanel(panel);
     if (p != NULL) return p;
-    uint8_t* widgets = VirtualAlloc(NULL, (size_t)g_extra * WIDGET_SIZE + STRIP_BYTES, MEM_COMMIT | MEM_RESERVE,
+    uint8_t* widgets = VirtualAlloc(NULL, (size_t)MAX_EXTRA * WIDGET_SIZE + STRIP_BYTES, MEM_COMMIT | MEM_RESERVE,
                                     PAGE_READWRITE);
     if (widgets == NULL)
     {
@@ -585,7 +610,8 @@ static Panel* AddPanel(uint8_t* panel)
     }
     p->panel = panel;
     p->widgets = widgets;
-    p->strip = widgets + (size_t)g_extra * WIDGET_SIZE;
+    p->strip = widgets + (size_t)MAX_EXTRA * WIDGET_SIZE;
+    p->extra = p->rows = p->build_extra = 0;
     p->built = 0;
     p->failed = 0;
     p->focus = p->hover = p->pick_row = -1;
@@ -636,7 +662,7 @@ static void StripDraw(Panel* p)
 {
     if (!p->strip_ok) return;
     char text[24];
-    wsprintfA(text, Folded(p) ? "SHOW [+%u]" : "HIDE [-%u]", g_extra);
+    wsprintfA(text, Folded(p) ? "SHOW [+%u]" : "HIDE [-%u]", p->extra);
     LabelText(p->strip + STRIP_TEXT, text);
     int look = p->strip_focus ? 2 : p->strip_hover ? 1 : 0;
     if (look == p->strip_look) return;
@@ -658,12 +684,13 @@ static void StripDraw(Panel* p)
 
 /* Makes the strip and links it under the panel, after the extra widgets and on the same condition: its nodes must
  * have taken the UI context of the game's slots (the text's font comes from it). Without it the panel has no strip,
- * and shows every row. */
+ * and shows every row. A panel gets one by the collapse settings at its build: collapse on, and collapse_rows rows or
+ * more. */
 static void BuildStrip(Panel* p, uint64_t want, const char* how)
 {
     p->strip_ok = p->strip_focus = p->strip_hover = 0;
     p->strip_look = -1;
-    if (!g_fold_on) return;
+    if (!g_fold_on || !g_fold_set || p->rows + 1 < g_fold_rows) return;
     uint8_t *box = p->strip, *fill = box + STRIP_FILL, *text = box + STRIP_TEXT, *frame = box + STRIP_FRAME;
     memset(box, 0, STRIP_BYTES);
     node_init(box, NODE_KIND_BOX);
@@ -718,8 +745,10 @@ static void BuildStrip(Panel* p, uint64_t want, const char* how)
 static void BuildExtras(Panel* p, const char* how)
 {
     p->strip_ok = p->strip_focus = p->strip_hover = 0;
+    p->extra = p->build_extra; /* the count at its build: the panel keeps it until its next build */
+    p->rows = (PanelSlots(p) - 1) / PER_ROW;
     uint64_t want = Get64(p->panel + PANEL_SLOTS + NODE_CONTEXT);
-    for (uint32_t k = 0; k < g_extra; k++)
+    for (uint32_t k = 0; k < p->extra; k++)
     {
         uint8_t* w = Extra(p, k);
         widget_init(w, 0, 0);
@@ -732,7 +761,7 @@ static void BuildExtras(Panel* p, const char* how)
             return;
         }
     }
-    for (uint32_t k = 0; k < g_extra; k++)
+    for (uint32_t k = 0; k < p->extra; k++)
     {
         uint8_t* w = Extra(p, k); /* placed by PlaceSlots */
         node_set_pivot(w, 0);
@@ -742,7 +771,7 @@ static void BuildExtras(Panel* p, const char* how)
     p->built = 1;
     p->failed = 0;
     p->focus = p->hover = p->pick_row = -1;
-    LOG_ONCE(LOG_BUILD, "panel %p (%s): %u extra slots linked, UI context %llx", (void*)p->panel, how, g_extra,
+    LOG_ONCE(LOG_BUILD, "panel %p (%s): %u extra slots linked, UI context %llx", (void*)p->panel, how, p->extra,
              (unsigned long long)want);
     BuildStrip(p, want, how);
     p->fold_pos = Folded(p) ? 0.0f : 1.0f; /* a new panel starts at its fold, without moving there */
@@ -756,7 +785,7 @@ static void FitPanel(Panel* p)
 {
     uint8_t* panel = p->panel;
     float want = PANEL_HEIGHT + (panel[PANEL_EXPANDED] ? PANEL_HEIGHT_EXPANDED : 0.0f) +
-                 FoldOpen(p) * (float)g_rows * SLOT_PITCH + (p->strip_ok ? STRIP_STEP : 0.0f);
+                 FoldOpen(p) * (float)p->rows * SLOT_PITCH + (p->strip_ok ? STRIP_STEP : 0.0f);
     float width, height;
     memcpy(&width, panel + NODE_SIZE_X, 4);
     memcpy(&height, panel + NODE_SIZE_Y, 4);
@@ -777,14 +806,14 @@ static void FitPanel(Panel* p)
 static void PlaceSlots(Panel* p, int pick_row)
 {
     p->pick_row = pick_row;
-    float open = FoldOpen(p) * (float)g_rows; /* rows under the game's four that have room, and a part of one */
+    float open = FoldOpen(p) * (float)p->rows; /* rows under the game's four that have room, and a part of one */
     float base = SLOT_ORIGIN + (p->strip_ok ? STRIP_STEP : 0.0f);
-    for (uint32_t slot = 0; slot < g_slots; slot++)
+    for (uint32_t slot = 0; slot < PanelSlots(p); slot++)
     {
         int row = (int)(slot / PER_ROW);
         uint8_t* w = slot < GAME_SLOTS ? GameSlot(p->panel, slot) : Extra(p, slot - GAME_SLOTS);
         float x = SLOT_ORIGIN + (float)(slot % PER_ROW) * SLOT_PITCH;
-        float y = base + (row == 0 ? open : (float)((int)g_rows - row)) * SLOT_PITCH;
+        float y = base + (row == 0 ? open : (float)((int)p->rows - row)) * SLOT_PITCH;
         float fade = 1.0f;
         if (pick_row >= 0)
         {
@@ -793,7 +822,7 @@ static void PlaceSlots(Panel* p, int pick_row)
         }
         else if (row > 0)
         {
-            fade = (open - (float)((int)g_rows - row)) * 2.0f - 1.0f;
+            fade = (open - (float)((int)p->rows - row)) * 2.0f - 1.0f;
             fade = fade < 0.0f ? 0.0f : fade > 1.0f ? 1.0f : fade;
             if (fade == 0.0f) x += HIDE_X;
         }
@@ -833,21 +862,38 @@ static void SyncPickLayout(uint8_t* screen)
     if (Get32(screen + SCREEN_PICKER_MODE) == PICKER_STRATAGEMS && Get32(card + CARD_MODE) == 0)
     {
         uint32_t target = Get32(screen + SCREEN_PICKER_SLOT);
-        if (target < g_slots) want = (int)(target / PER_ROW);
+        if (target < PanelSlots(p)) want = (int)(target / PER_ROW);
     }
     if (want != p->pick_row) PlaceSlots(p, want);
     SyncFold(p); /* the picker's move on to an extra slot unfolds (ClosePicker) */
 }
 
+/* A panel's extra slots, built at its first sight since its build, with the count it had then (build_extra, which
+ * BuildPanel sets). None for a card built at 4: it stays the game's until its next build, whatever the count does in
+ * between. A panel with no entry was built before the hooks: with the rest of the hooks, the count now (the first
+ * screen comes after them anyway); after late hooks none, as its screen may be up already. */
 static Panel* ReadyPanel(uint8_t* panel, const char* how)
 {
-    Panel* p = AddPanel(panel);
-    if (p != NULL && !p->built && !p->failed)
+    Panel* p = FindPanel(panel);
+    if (p == NULL)
+    {
+        if (g_late_hooks || g_extra == 0)
+        {
+            if (g_late_hooks)
+                LOG_ONCE(LOG_BUILD, "panel %p (%s): built before the loadout hooks went in; its extra slots come at its "
+                         "next build", (void*)panel, how);
+            return NULL;
+        }
+        p = AddPanel(panel);
+        if (p != NULL) p->build_extra = g_extra;
+    }
+    if (p == NULL || p->build_extra == 0) return NULL;
+    if (!p->built && !p->failed)
     {
         BuildExtras(p, how);
         if (p->built) PlaceSlots(p, -1);
     }
-    return p != NULL && p->built ? p : NULL;
+    return p->built ? p : NULL;
 }
 
 /* A type's info row from the table the game uses, or NULL. The lea names the table: the game's own, of INFO_VANILLA
@@ -878,12 +924,13 @@ static int Shown(uint32_t type)
     return 1;
 }
 
-/* The record's shown entries after the first four, the way the refresh counts them: each one's index into the record. */
-static uint32_t ExtraEntries(const uint8_t* loadout, uint32_t* index, uint32_t* count_out)
+/* The record's shown entries after the first four, the way the refresh counts them: each one's index into the record,
+ * at most `limit`. */
+static uint32_t ExtraEntries(const uint8_t* loadout, uint32_t* index, uint32_t* count_out, uint32_t limit)
 {
     uint32_t count = Get32(loadout + LOADOUT_COUNT), shown = 0, found = 0;
     if (count > LOADOUT_MAX) count = LOADOUT_MAX;
-    for (uint32_t j = 0; j < count && found < g_extra; j++)
+    for (uint32_t j = 0; j < count && found < limit; j++)
     {
         if (!Shown(Get32(loadout + LOADOUT_SLOTS + j * LOADOUT_SLOT))) continue;
         if (shown++ < GAME_SLOTS) continue; /* one of the game's four */
@@ -964,12 +1011,12 @@ static void OnMessage(HfMod* mod, const HfEventInfo* event, void* user)
 static void FillExtras(Panel* p, const uint8_t* loadout)
 {
     uint32_t index[MAX_EXTRA], count = 0, found = 0;
-    if (loadout != NULL) found = ExtraEntries(loadout, index, &count);
+    if (loadout != NULL) found = ExtraEntries(loadout, index, &count, p->extra);
     /* Another player's card: what that player sent, whatever the record holds. The game syncs their record with their
      * first 4 only, or, to a player who joins later, with the first 16 (so 12 extra: the rest would stay empty). */
     const Remote* r = FindRemote(RecordPeer(loadout));
     if (r != NULL) found = 0;
-    for (uint32_t k = 0; k < g_extra; k++)
+    for (uint32_t k = 0; k < p->extra; k++)
     {
         uint32_t type = k < found ? Get32(loadout + LOADOUT_SLOTS + index[k] * LOADOUT_SLOT) :
                         r != NULL && k < r->count ? r->types[k] : 0;
@@ -980,7 +1027,7 @@ static void FillExtras(Panel* p, const uint8_t* loadout)
              (const void*)loadout, count, found);
     else if (r != NULL)
         LOG_ONCE(LOG_REMOTE, "panel %p shows player %llx: the record holds %u, the extra slots take the %u that player sent",
-                 (void*)p->panel, (unsigned long long)r->peer, count, r->count < g_extra ? r->count : g_extra);
+                 (void*)p->panel, (unsigned long long)r->peer, count, r->count < p->extra ? r->count : p->extra);
 }
 
 static uint64_t LocalPeer(void);
@@ -1013,7 +1060,7 @@ static void RemoteCards(Panel* p)
     }
     if (!g_can_send || ms - others_seen > REMOTE_SEEN_MS) return;
     RemoteMessage out = {REMOTE_MAGIC, 0, {0}};
-    for (uint32_t k = 0; k < g_extra; k++)
+    for (uint32_t k = 0; k < p->extra; k++)
     {
         const uint8_t* w = Extra(p, k);
         out.types[k] = Locked(w) ? 0 : Get32(w + WIDGET_TYPE);
@@ -1143,15 +1190,102 @@ static const uint8_t* InputModes(void) { return *(const uint8_t* const*)(game + 
 
 /* ---- hooks ------------------------------------------------------------------------------------------------------- */
 
+static uint8_t* g_commit_card; /* the local card to commit again at its next hover (see "the count's changes on the
+                               * local card") */
+static int g_in_broadcast;     /* inside that commit */
+
 static uint32_t BuildPanel(uint8_t* panel)
 {
     uint32_t result = g_build_panel(panel);
     Panel* p = FindPanel(panel);
+    if (p == NULL) p = AddPanel(panel); /* (at 4 too: its entry says it was built at 4) */
     if (p != NULL) p->built = p->failed = p->strip_ok = 0; /* the build reset the panel's children: link the extras again */
+    if (p != NULL) /* nothing of the old screen's has the focus (BuildExtras sets these too, but not for a card at 4) */
+    {
+        p->focus = p->hover = p->pick_row = -1;
+        p->strip_focus = p->strip_hover = 0;
+    }
     if (p != NULL) p->remote_seen = 0xFFFFFFFFu;           /* and another player's card fills again */
+    if (p != NULL) p->build_extra = g_extra;              /* the count this card keeps until its next build */
     g_folded = 1; /* a new loadout screen (its cards are all built together) starts folded */
+    g_commit_card = NULL; /* one asked for on the screen before waits for this screen's refresh */
     ReadyPanel(panel, "panel build");
     return result;
+}
+
+/* ---- the count's changes on the local card ----------------------------------------------------------------------- */
+
+/* A card keeps the count it was built with, and the loadout record keeps what was committed into it. When the count
+ * went down, the local card's record may hold more picks after the first four than the card has slots: they would go
+ * to the mission without the player ever seeing them. When it went up again, the picks kept from before (g_kept) have
+ * room again. Either way the local card is committed again, as the game does after a pick (LobbyCard_CommitAndBroadcast:
+ * the card's slots into its record, and the loadout to the other players), at the card's next hover; the commit keeps
+ * what it cuts off in g_kept (Commit). The profile keeps its own copy until the player's next pick saves it. */
+
+static int LocalRecord(const uint8_t* loadout)
+{
+    uint64_t peer = RecordPeer(loadout), local = LocalPeer();
+    return peer != 0 && peer == local;
+}
+
+/* Kept picks into the card's empty extra slots, each at the place it had when it was cut off: 1 if any went in. */
+static int RestoreKept(Panel* p, const uint8_t* loadout, uint32_t found)
+{
+    int any = 0;
+    for (uint32_t k = found; k < p->extra; k++)
+    {
+        uint32_t type = g_kept[k];
+        uint8_t* w = Extra(p, k);
+        if (type == 0 || !Shown(type) || Get32(w + WIDGET_TYPE) != 0 || Locked(w)) continue;
+        int there = 0; /* a stratagem is in a loadout once */
+        uint32_t count = Get32(loadout + LOADOUT_COUNT);
+        for (uint32_t j = 0; j < count && j < LOADOUT_MAX && !there; j++)
+            there = Get32(loadout + LOADOUT_SLOTS + j * LOADOUT_SLOT) == type;
+        for (uint32_t i = 0; i < p->extra && !there; i++) there = Get32(Extra(p, i) + WIDGET_TYPE) == type;
+        if (there) continue;
+        widget_set_type(w, type);
+        any = 1;
+        LOG_ONCE(LOG_TRIM, "panel %p: kept pick %u (type %u) back in slot %u", (void*)p->panel, k + GAME_SLOTS + 1, type,
+                 k + GAME_SLOTS + 1);
+    }
+    return any;
+}
+
+/* After a refresh that ran. The card's count is the one it was built with (an entry from BuildPanel); a card the hooks
+ * did not see built is left as it is. */
+static void CheckCount(uint8_t* panel, const uint8_t* loadout)
+{
+    if (commit_broadcast == NULL || loadout == NULL || g_in_broadcast) return;
+    Panel* p = FindPanel(panel);
+    if (p == NULL || (!p->built && p->build_extra != 0)) return; /* not seen built, or its extras failed: as it is */
+    uint8_t* card = panel - CARD_PANEL;
+    if (Get64(card + CARD_RECORD) != (uint64_t)(uintptr_t)loadout) return; /* not the record the commit writes */
+    if (RecordPeer(loadout) == 0)
+    {
+        LOG_ONCE(LOG_TRIM, "panel %p: its record %p names no player; a lower count is not cut down here", (void*)panel,
+                 (const void*)loadout);
+        return;
+    }
+    if (!LocalRecord(loadout)) return; /* another player's card */
+    uint32_t limit = p->built ? p->extra : 0, index[MAX_EXTRA];
+    uint32_t found = ExtraEntries(loadout, index, NULL, MAX_EXTRA);
+    if (found > limit)
+        LOG_ONCE(LOG_TRIM, "panel %p: its record %p holds %u picks after the first four, the card has %u slots for them: "
+                 "committed again", (void*)panel, (const void*)loadout, found, limit);
+    else if (!p->built || !RestoreKept(p, loadout, found)) return;
+    g_commit_card = card;
+}
+
+/* The card's commit again, at its hover (inside the card's update, as the picker's own commit is). */
+static void CommitAgain(uint8_t* panel)
+{
+    uint8_t* card = panel - CARD_PANEL;
+    if (g_commit_card != card) return;
+    g_commit_card = NULL;
+    g_in_broadcast = 1;
+    commit_broadcast(card, -1);
+    g_in_broadcast = 0;
+    LOG_ONCE(LOG_TRIM, "panel %p: committed again for the count (%u slots)", (void*)panel, g_slots);
 }
 
 static void Refresh(uint8_t* panel, uint8_t* loadout, uint8_t expanded, uint8_t force)
@@ -1175,16 +1309,20 @@ static void Refresh(uint8_t* panel, uint8_t* loadout, uint8_t expanded, uint8_t 
         return;
     }
     Panel* p = ReadyPanel(panel, "first refresh");
-    if (p == NULL) return;
-    SyncFold(p);
-    FitPanel(p); /* the refresh set the game's height again */
-    FillExtras(p, loadout);
+    if (p != NULL)
+    {
+        SyncFold(p);
+        FitPanel(p); /* the refresh set the game's height again */
+        FillExtras(p, loadout);
+    }
+    CheckCount(panel, loadout);
 }
 
-/* Appends entries for the given types, each with the uses the game's commit gives it (base + ship upgrades). */
-static uint32_t AppendTypes(uint8_t* loadout, uint32_t count, const uint32_t* types, uint32_t n)
+/* Appends entries for the given types, each with the uses the game's commit gives it (base + ship upgrades), up to
+ * `slots` entries in all. */
+static uint32_t AppendTypes(uint8_t* loadout, uint32_t count, const uint32_t* types, uint32_t n, uint32_t slots)
 {
-    for (uint32_t first = 0; first < n && count < g_slots; first += GAME_SLOTS)
+    for (uint32_t first = 0; first < n && count < slots; first += GAME_SLOTS)
     {
         int any = 0;
         for (uint32_t i = 0; i < GAME_SLOTS; i++)
@@ -1197,7 +1335,7 @@ static uint32_t AppendTypes(uint8_t* loadout, uint32_t count, const uint32_t* ty
         memcpy(g_scratch, loadout, LOADOUT_SIZE);
         g_commit(g_fake_panel, g_scratch);
         uint32_t made = Get32(g_scratch + LOADOUT_COUNT);
-        for (uint32_t i = 0; i < made && i < GAME_SLOTS && count < g_slots; i++, count++)
+        for (uint32_t i = 0; i < made && i < GAME_SLOTS && count < slots; i++, count++)
             memcpy(loadout + LOADOUT_SLOTS + count * LOADOUT_SLOT, g_scratch + LOADOUT_SLOTS + i * LOADOUT_SLOT,
                    LOADOUT_SLOT);
     }
@@ -1211,7 +1349,7 @@ static void* Commit(uint8_t* panel, uint8_t* loadout)
     uint32_t index[MAX_EXTRA], saved = 0, before = 0;
     if (loadout != NULL)
     {
-        saved = ExtraEntries(loadout, index, &before);
+        saved = ExtraEntries(loadout, index, &before, MAX_EXTRA);
         for (uint32_t k = 0; k < saved; k++)
             memcpy(g_saved + k * LOADOUT_SLOT, loadout + LOADOUT_SLOTS + index[k] * LOADOUT_SLOT, LOADOUT_SLOT);
     }
@@ -1223,16 +1361,22 @@ static void* Commit(uint8_t* panel, uint8_t* loadout)
 
     Panel* p = FindPanel(panel);
     const char* from;
+    uint32_t limit; /* the picks after the first four the record keeps */
     if (p != NULL && p->built)
     {
         uint32_t types[MAX_EXTRA];
-        for (uint32_t k = 0; k < g_extra; k++) types[k] = Get32(Extra(p, k) + WIDGET_TYPE);
-        count = AppendTypes(loadout, count, types, g_extra);
+        for (uint32_t k = 0; k < p->extra; k++) types[k] = Get32(Extra(p, k) + WIDGET_TYPE);
+        count = AppendTypes(loadout, count, types, p->extra, PanelSlots(p));
+        limit = p->extra;
         from = "the extra slots";
     }
     else
     {
-        for (uint32_t k = 0; k < saved && count < g_slots; k++, count++)
+        /* as many as the card's count at its build allows (none at 4: the card is the game's), or the count now for a
+         * card the hooks did not see built */
+        uint32_t allowed = p != NULL ? p->build_extra : g_extra;
+        limit = 0;
+        for (uint32_t k = 0; k < saved && k < allowed && count < GAME_SLOTS + allowed; k++, count++, limit++)
             memcpy(loadout + LOADOUT_SLOTS + count * LOADOUT_SLOT, g_saved + k * LOADOUT_SLOT, LOADOUT_SLOT);
         from = "the record (no extra slots on this panel)";
     }
@@ -1240,6 +1384,24 @@ static void* Commit(uint8_t* panel, uint8_t* loadout)
      * the copy gets the first 16 (the card's own record, its second commit, keeps them all). */
     const NT_TIB* tib = (const NT_TIB*)NtCurrentTeb();
     int on_stack = (uintptr_t)loadout >= (uintptr_t)tib->StackLimit && (uintptr_t)loadout < (uintptr_t)tib->StackBase;
+    /* The local card's own record: what is cut off past the count is kept for when it goes up again, and a place the
+     * card has a slot for again is the card's (see "the count's changes on the local card"). */
+    if (!on_stack && (uintptr_t)__builtin_return_address(0) != game + RVA_BROADCAST_RETURN && LocalRecord(loadout))
+    {
+        for (uint32_t k = 0; k < MAX_EXTRA; k++)
+        {
+            /* (a place back in the card keeps its kept pick until a pick of the player's: the profile has it only
+             * from the save after that pick) */
+            uint32_t want = k < limit ? (g_in_broadcast ? g_kept[k] : 0) : k < saved ? Get32(g_saved + k * LOADOUT_SLOT) :
+                            g_kept[k];
+            if (want == g_kept[k]) continue;
+            if (want != 0)
+                LOG_ONCE(LOG_TRIM, "commit into %p: pick %u (type %u) is past the %u slots; kept for later", (void*)loadout,
+                         k + GAME_SLOTS + 1, want, limit + GAME_SLOTS);
+            g_kept[k] = want;
+            g_kept_dirty = 1;
+        }
+    }
     if (count > GAME_LIST_MAX && (on_stack || (uintptr_t)__builtin_return_address(0) == game + RVA_BROADCAST_RETURN))
     {
         memset(loadout + LOADOUT_SLOTS + GAME_LIST_MAX * LOADOUT_SLOT, 0, (size_t)(count - GAME_LIST_MAX) * LOADOUT_SLOT);
@@ -1278,13 +1440,14 @@ static uint64_t HookSetFocus(uint8_t* panel, uint32_t index)
 static uint64_t Hover(uint8_t* panel, uint64_t unused, uint8_t cursor_off)
 {
     uint64_t result = g_hover(panel, unused, cursor_off);
+    if (g_commit_card != NULL) CommitAgain(panel);
     Panel* p = FindPanel(panel);
     if (p == NULL || !p->built) return result;
     RemoteCards(p);
     int mouse_path = !(InputModes()[MODE_VIRTUAL_CURSOR] || cursor_off);
     uint8_t* cursor = *(uint8_t**)(game + RVA_G_CURSOR) + CURSOR;
     p->hover = -1;
-    for (uint32_t k = 0; k < g_extra; k++)
+    for (uint32_t k = 0; k < p->extra; k++)
     {
         uint8_t* w = Extra(p, k);
         if (mouse_path)
@@ -1325,8 +1488,9 @@ static uint64_t RowNav(Panel* p, int32_t dir)
         {
             uint32_t col = p->strip_column;
             play_sound(0, SOUND_MOVE);
+            uint32_t last = PanelSlots(p) - 1;
             if (!folded) /* the column's last slot that can take the focus */
-                for (uint32_t slot = g_slots - 1 - (g_slots - 1 - col) % PER_ROW; slot >= GAME_SLOTS; slot -= PER_ROW)
+                for (uint32_t slot = last - (last - col) % PER_ROW; slot >= GAME_SLOTS; slot -= PER_ROW)
                     if (!Locked(Extra(p, slot - GAME_SLOTS)))
                     {
                         FocusExtra(p, (int)(slot - GAME_SLOTS));
@@ -1350,7 +1514,7 @@ static uint64_t RowNav(Panel* p, int32_t dir)
         uint32_t focus = Get32(panel + PANEL_FOCUS);
         if (dir != NAV_DOWN || focus >= GAME_SLOTS) return NAV_PASS;
         uint32_t k = focus + PER_ROW - GAME_SLOTS; /* the slot under it */
-        if (!folded && k < g_extra && !Locked(Extra(p, k)))
+        if (!folded && k < p->extra && !Locked(Extra(p, k)))
         {
             play_sound(0, SOUND_MOVE);
             FocusExtra(p, (int)k);
@@ -1366,7 +1530,7 @@ static uint64_t RowNav(Panel* p, int32_t dir)
     if (dir == NAV_DOWN || dir == NAV_TO_EQUIPMENT)
     {
         int up = dir == NAV_TO_EQUIPMENT;
-        if (!up && slot + PER_ROW >= g_slots) /* the column's last slot */
+        if (!up && slot + PER_ROW >= PanelSlots(p)) /* the column's last slot */
         {
             if (!p->strip_ok) return 0;
             play_sound(0, SOUND_MOVE);
@@ -1387,7 +1551,7 @@ static uint64_t RowNav(Panel* p, int32_t dir)
     if (dir == NAV_LEFT || dir == NAV_RIGHT)
     {
         int right = dir == NAV_RIGHT;
-        int edge = right ? (col + 1 == PER_ROW || slot + 1 >= g_slots) : col == 0;
+        int edge = right ? (col + 1 == PER_ROW || slot + 1 >= PanelSlots(p)) : col == 0;
         play_sound(0, SOUND_MOVE);
         if (!edge)
         {
@@ -1468,12 +1632,12 @@ static uint8_t PickerInput(uint8_t* screen, uint64_t input)
 static void SetSlot(uint8_t* card, uint32_t slot, uint32_t stable)
 {
     if (g_picking_screen != NULL) g_picked = 1;
-    if (slot < GAME_SLOTS || slot >= g_slots)
+    Panel* p = slot < GAME_SLOTS ? NULL : FindPanel(card + CARD_PANEL);
+    if (slot < GAME_SLOTS || slot >= (p != NULL && p->built ? PanelSlots(p) : g_slots))
     {
-        g_set_slot(card, slot, stable);
+        g_set_slot(card, slot, stable); /* the game's own, which ignores slot 4 and up */
         return;
     }
-    Panel* p = FindPanel(card + CARD_PANEL);
     if (p == NULL || !p->built) return;
     /* The picker never sets a locked slot, nor stable id 0; another mod calling the setter (a preset) might: a locked
      * slot stays empty, and 0 empties the slot, as the refresh does with type 0. */
@@ -1494,7 +1658,7 @@ static uint64_t ClosePicker(uint8_t* screen, uint64_t unused)
     {
         Panel* p = FindPanel(card + CARD_PANEL);
         if (p != NULL && p->built)
-            for (uint32_t k = 0; k < g_extra; k++)
+            for (uint32_t k = 0; k < p->extra; k++)
             {
                 uint8_t* w = Extra(p, k);
                 if (Get32(w + WIDGET_TYPE) != 0 || Locked(w)) continue;
@@ -3190,17 +3354,17 @@ HF_MOD_EXPORT uint32_t mss_slots(void) { return g_started ? g_slots : 0; }
 
 HF_MOD_EXPORT uint32_t mss_get_slots(const void* card, uint32_t* types, uint32_t capacity)
 {
-    /* with slots = 4 the loadout screen is the game's: its code is not checked, so the card is not read */
-    if (!g_started || g_extra == 0 || card == NULL || (types == NULL && capacity != 0)) return 0;
+    /* a card with no extra slots (built with slots = 4, or before the loadout hooks went in) is the game's: not read */
+    if (!g_started || card == NULL || (types == NULL && capacity != 0)) return 0;
     uint8_t* panel = (uint8_t*)card + CARD_PANEL;
     Panel* p = FindPanel(panel);
-    if (p == NULL || !p->built) return 0;
-    for (uint32_t i = 0; i < g_slots && i < capacity; i++)
+    if (p == NULL || !p->built || p->extra == 0) return 0;
+    for (uint32_t i = 0; i < PanelSlots(p) && i < capacity; i++)
     {
         const uint8_t* w = i < GAME_SLOTS ? GameSlot(panel, i) : Extra(p, i - GAME_SLOTS);
         types[i] = Locked(w) ? MSS_SLOT_LOCKED : Get32(w + WIDGET_TYPE);
     }
-    return g_slots;
+    return PanelSlots(p);
 }
 
 HF_MOD_EXPORT uint32_t mss_page(void) { return PagesLive() ? g_pager.page : 0; }
@@ -3231,12 +3395,15 @@ HF_MOD_EXPORT int mss_set_page(uint32_t page)
 static int g_hook_tried; /* InstallHooks ran (once) */
 static int g_hooked;     /* the main hooks are in: Tick does its work */
 static void InstallHooks(HfMod* mod);
+static void SettingsTick(void); /* see "settings in force" */
+
 
 /* The page keys and the wheel, while the list is open. Until then, waits for the game to reach the ship, where the
  * hooks go in (see InstallHooks). */
 static void Tick(HfMod* mod, float dt, void* user)
 {
     (void)mod; (void)dt; (void)user;
+    SettingsTick(); /* the menu's Apply and the host's settings, hooks or not */
     if (!g_hooked)
     {
         uint32_t state = hf->game_state(self);
@@ -3318,8 +3485,10 @@ static void Tick(HfMod* mod, float dt, void* user)
         InterlockedExchange(&g_page_request, -1); /* no pages now: an old request does not wait for the next mission */
     int live = g_pager.active && (!mission || ours) && g_pager.pages >= 2 && g_list_is_open &&
                (!g_label_ok || ms - (ULONGLONG)g_list_seen < WHEEL_LIVE_MS) && GameFocused();
-    InterlockedExchange64(&g_wheel_until, live ? (LONG64)(ms + WHEEL_LIVE_MS) : 0);
+    /* page_wheel off (after the thread started): the hook takes no wheel, and steps from before are dropped */
+    InterlockedExchange64(&g_wheel_until, live && g_wheel_on ? (LONG64)(ms + WHEEL_LIVE_MS) : 0);
     LONG wheel = InterlockedExchange(&g_wheel_steps, 0);
+    if (!g_wheel_on) wheel = 0;
     if (!live) return;
     int step = press_next ? 1 : press_prev ? -1 : wheel > 0 ? 1 : wheel < 0 ? -1 : 0; /* a step per update */
     if (step == 0) return;
@@ -3336,45 +3505,60 @@ static void Tick(HfMod* mod, float dt, void* user)
 
 static uint32_t Clamp(uint32_t v, uint32_t lo, uint32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
 
-/* The settings file is <installation>\mods\more-stratagem-slots.ini, beside the mod and not in its folder: the folder's
- * files are what co-op compares (an edited setting would make it another mod), a zip install has no folder a player
- * can edit, and an update replaces the folder. Written with the defaults below when missing; they match the variables'
- * own initial values. */
+/* The player's own settings (g_own): from the settings file at the start, and from the settings menu after. The ones in
+ * force are the globals above, set from these by ApplySettings, with slots and page_lock the host's while joined (see
+ * "the host's settings").
+ * The settings file is %LOCALAPPDATA%\HellForgeMods\more-stratagem-slots.ini. HellForge gives the game a
+ * %LOCALAPPDATA% of its own, in its folder (userdata\environment\Local, or a copy of it in the session's folder with the
+ * sandbox on, copied back when the game closes), which the game can write while it runs; the mods folder is held
+ * read-only for the whole session. Until 0.4.0 the settings were in mods\more-stratagem-slots.ini: while that file is
+ * there, its settings are copied into the new file at every start (it is the one a player edits by habit), and the new
+ * file says so at its top. */
+typedef struct
+{
+    uint32_t slots, collapse_rows, key_prev, key_next, menu_key; /* keys: Windows virtual-key codes */
+    uint8_t collapse, collapse_animate, wheel, wheel_invert, page_lock, page_added, page_rearm;
+    uint8_t unused; /* 0: no padding, so the menu compares two with memcmp */
+} Settings;
+static const Settings kDefaults = { 8, 2, 'Q', 'E', VK_F10, 1, 1, 1, 0, 0, 1, 1, 0 };
+static Settings g_own;   /* game thread */
+static int g_old_file;   /* mods\more-stratagem-slots.ini was there at the start: its settings were copied */
 #define SETTINGS_NAME "more-stratagem-slots.ini"
+#define SETTINGS_FOLDER L"HellForgeMods"
 
-static const char kDefaultSettings[] =
-    "# More Stratagem Slots settings. Changes apply the next time the game starts.\r\n"
-    "\r\n"
-    "# Stratagem slots in the loadout, 4 to 20. Those that don't fit in the game's stratagem list are split into pages.\r\n"
-    "# With 4 the loadout screen stays the game's default, leaving only the paging for what other mods add.\r\n"
-    "slots = 8\r\n"
-    "\r\n"
-    "# Loadout screen: a loadout of collapse_rows rows of four or more (2 to 5) shows its first row, and a bar that\r\n"
-    "# shows and hides the others. With collapse off, every row always shows. With collapse_animate off, the rows\r\n"
-    "# show and hide at once.\r\n"
-    "collapse = on\r\n"
-    "collapse_rows = 2\r\n"
-    "collapse_animate = on\r\n"
-    "\r\n"
-    "# Keys for the previous and next page, while the stratagem list is open: a letter, a digit, or a Windows\r\n"
-    "# virtual-key code.\r\n"
-    "page_prev = Q\r\n"
-    "page_next = E\r\n"
-    "\r\n"
-    "# The mouse wheel switches pages too: wheel up is the next page, or the previous one with page_wheel_invert on.\r\n"
-    "page_wheel = on\r\n"
-    "page_wheel_invert = off\r\n"
-    "\r\n"
-    "# Pages, each on or off:\r\n"
-    "# page_lock: no switching while a stratagem is in your hand or being called in.\r\n"
-    "# page_added: stratagems that other mods add during a mission go after your pages, not on every page.\r\n"
-    "# page_rearm: Eagle Rearm shows on every page once an Eagle has spent a use, not only on pages with an Eagle.\r\n"
-    "page_lock = off\r\n"
-    "page_added = on\r\n"
-    "page_rearm = on\r\n";
+static void ClampSettings(Settings* s)
+{
+    s->slots = Clamp(s->slots, GAME_SLOTS, MAX_SLOTS);
+    s->collapse_rows = Clamp(s->collapse_rows, 2, MAX_SLOTS / PER_ROW);
+    if (s->key_prev == 0 || s->key_prev > 254) s->key_prev = kDefaults.key_prev;
+    if (s->key_next == 0 || s->key_next > 254) s->key_next = kDefaults.key_next;
+    /* the menu's key: not Esc (it closes the menu) nor a mouse button */
+    uint32_t m = s->menu_key;
+    if (m == 0 || m > 254 || m == VK_ESCAPE || m == VK_LBUTTON || m == VK_RBUTTON || m == VK_MBUTTON || m == VK_XBUTTON1 ||
+        m == VK_XBUTTON2)
+        s->menu_key = kDefaults.menu_key;
+}
 
-/* The file's path: the mod's folder is mods\<folder>, or deeper for a zip (mods\.unpacked\<zip>). */
-static int SettingsPath(char* path, size_t size, wchar_t* wide, int wide_count)
+/* A key as the file gives it: one letter or digit, F1 to F24, or a virtual-key code of two digits or more. 0: none. */
+static uint32_t ParseKey(const char* v)
+{
+    int end1 = v[1] == 0 || v[1] == ' ' || v[1] == '\t' || v[1] == '\r' || v[1] == '#';
+    if (((*v >= 'A' && *v <= 'Z') || (*v >= 'a' && *v <= 'z') || (*v >= '0' && *v <= '9')) && end1)
+        return (uint32_t)(*v >= 'a' && *v <= 'z' ? *v - 'a' + 'A' : *v);
+    uint32_t code = 0;
+    if ((*v == 'F' || *v == 'f') && v[1] >= '1' && v[1] <= '9')
+    {
+        for (v++; *v >= '0' && *v <= '9' && code < 100; v++) code = code * 10 + (uint32_t)(*v - '0');
+        return code >= 1 && code <= 24 ? VK_F1 + code - 1 : 0;
+    }
+    for (; *v >= '0' && *v <= '9' && code < 256; v++) code = code * 10 + (uint32_t)(*v - '0');
+    return code < 255 ? code : 0;
+}
+
+/* The old file's path: beside the mod and not in its folder (the folder's files are what co-op compares, a zip install
+ * has no folder a player can edit, and an update replaces the folder). The mod's folder is mods\<folder>, or deeper for
+ * a zip (mods\.unpacked\<zip>). */
+static int OldSettingsPath(char* path, size_t size, wchar_t* wide, int wide_count)
 {
     const char* folder = hf->mod_folder(self);
     if (folder == NULL || strlen(folder) + sizeof SETTINGS_NAME + 2 > size) return 0;
@@ -3396,45 +3580,41 @@ static int SettingsPath(char* path, size_t size, wchar_t* wide, int wide_count)
     return MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, wide_count) != 0;
 }
 
-static void ReadSettings(void)
+/* The new file's path, and its folder (made when missing when `make` is set). */
+static int SettingsPath(wchar_t* path, DWORD count, int make)
 {
-    char path[1024];
-    wchar_t wide[1024];
-    if (!SettingsPath(path, sizeof path, wide, 1024))
-    {
-        hf->log(self, "no path for " SETTINGS_NAME "; using %u slots", g_slots);
-        return;
-    }
-    HANDLE file = CreateFileW(wide, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    wchar_t local[MAX_PATH];
+    DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH || n + 64 >= count) return 0;
+    wsprintfW(path, L"%s\\" SETTINGS_FOLDER, local);
+    if (make) CreateDirectoryW(path, NULL);
+    lstrcatW(path, L"\\more-stratagem-slots.ini");
+    return 1;
+}
+
+/* A settings file's text, at most size - 1 bytes: 1 read, 0 not (*missing set when it is not there). */
+static int ReadText(const wchar_t* path, char* text, DWORD size, int* missing)
+{
+    *missing = 0;
+    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
     if (file == INVALID_HANDLE_VALUE)
     {
         DWORD error = GetLastError();
-        int wrote = 0;
-        if (error == ERROR_FILE_NOT_FOUND)
-        {
-            file = CreateFileW(wide, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
-            if (file != INVALID_HANDLE_VALUE)
-            {
-                DWORD written = 0;
-                wrote = WriteFile(file, kDefaultSettings, sizeof kDefaultSettings - 1, &written, NULL) &&
-                        written == sizeof kDefaultSettings - 1;
-                CloseHandle(file);
-            }
-        }
-        if (wrote) hf->log(self, "wrote %s with the defaults: %u slots", path, g_slots);
-        else
-            hf->log(self, "%s could not be %s (error %u); using the defaults: %u slots", path,
-                    error == ERROR_FILE_NOT_FOUND ? "written" : "opened",
-                    (unsigned)(error == ERROR_FILE_NOT_FOUND ? GetLastError() : error), g_slots);
-        return;
+        *missing = error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+        if (!*missing) hf->log(self, "a settings file could not be opened (error %lu)", error);
+        return 0;
     }
-    char text[4096];
-    DWORD size = 0;
-    BOOL ok = ReadFile(file, text, sizeof text - 1, &size, NULL);
+    DWORD got = 0;
+    BOOL ok = ReadFile(file, text, size - 1, &got, NULL);
     CloseHandle(file);
-    if (!ok) return;
-    text[size] = 0;
+    if (!ok) return 0;
+    text[got] = 0;
+    return 1;
+}
 
+/* Reads `name = value` lines into s (and the kept picks into kept, when given). `where` names the file in the log. */
+static void ParseSettings(char* text, Settings* s, uint32_t* kept, const char* where)
+{
     int old_hold = 0, old_per_row = 0;
     for (char* line = text; line != NULL && *line;)
     {
@@ -3447,76 +3627,734 @@ static void ReadSettings(void)
             char* key_end = eq;
             while (key_end > line && (key_end[-1] == ' ' || key_end[-1] == '\t')) key_end--;
             size_t key_len = (size_t)(key_end - line);
+            const char* v = eq + 1;
+            while (*v == ' ' || *v == '\t') v++;
             /* page keys: one letter or digit (its key), or a virtual-key code of two digits or more */
             int is_prev = key_len == 9 && memcmp(line, "page_prev", 9) == 0;
             int is_next = key_len == 9 && memcmp(line, "page_next", 9) == 0;
-            if (is_prev || is_next)
-            {
-                const char* v = eq + 1;
-                while (*v == ' ' || *v == '\t') v++;
-                uint32_t code = 0;
-                int one = ((*v >= 'A' && *v <= 'Z') || (*v >= 'a' && *v <= 'z') || (*v >= '0' && *v <= '9')) &&
-                          (v[1] == 0 || v[1] == ' ' || v[1] == '\t' || v[1] == '\r' || v[1] == '#');
-                if (one) code = (uint32_t)(*v >= 'a' && *v <= 'z' ? *v - 'a' + 'A' : *v);
-                else
-                    for (; *v >= '0' && *v <= '9' && code < 256; v++) code = code * 10 + (uint32_t)(*v - '0');
-                if (code > 0 && code < 256) *(is_prev ? &g_key_prev : &g_key_next) = code;
-                line = end != NULL ? end + 1 : NULL;
-                continue;
-            }
+            int is_menu = key_len == 8 && memcmp(line, "menu_key", 8) == 0;
+            /* kept picks (written by the mod): slot:type pairs */
+            int is_kept = key_len == 4 && memcmp(line, "kept", 4) == 0;
             int is_wheel = key_len == 10 && memcmp(line, "page_wheel", 10) == 0;
             int is_lock = key_len == 9 && memcmp(line, "page_lock", 9) == 0;
             int is_added = key_len == 10 && memcmp(line, "page_added", 10) == 0;
             int is_rearm = key_len == 10 && memcmp(line, "page_rearm", 10) == 0;
+            int is_invert = key_len == 17 && memcmp(line, "page_wheel_invert", 17) == 0;
+            int is_fold = key_len == 8 && memcmp(line, "collapse", 8) == 0;
+            int is_animate = key_len == 16 && memcmp(line, "collapse_animate", 16) == 0;
             /* (page_hold, 0.1's setting with on as its default, is not read any more: every file made then has it on,
              * and the pages no longer need it) */
             if (key_len == 9 && memcmp(line, "page_hold", 9) == 0) old_hold = 1;
             /* (per_row, a setting until 0.3.0, neither: the rows are of four, as the game's own) */
             if (key_len == 7 && memcmp(line, "per_row", 7) == 0) old_per_row = 1;
-            int is_invert = key_len == 17 && memcmp(line, "page_wheel_invert", 17) == 0;
-            int is_fold = key_len == 8 && memcmp(line, "collapse", 8) == 0;
-            int is_animate = key_len == 16 && memcmp(line, "collapse_animate", 16) == 0;
-            if (is_wheel || is_lock || is_added || is_rearm || is_invert || is_fold || is_animate)
+            if (is_prev || is_next || is_menu)
             {
-                const char* v = eq + 1;
-                while (*v == ' ' || *v == '\t') v++;
-                *(is_wheel ? &g_wheel_on : is_lock ? &g_page_lock : is_added ? &g_page_added : is_rearm ? &g_page_rearm :
-                  is_fold ? &g_fold_set : is_animate ? &g_fold_animate : &g_wheel_invert) =
+                uint32_t code = ParseKey(v);
+                if (code != 0) *(is_prev ? &s->key_prev : is_next ? &s->key_next : &s->menu_key) = code;
+            }
+            else if (is_kept && kept != NULL)
+            {
+                while (*v >= '0' && *v <= '9')
+                {
+                    uint32_t slot = 0, type = 0;
+                    for (; *v >= '0' && *v <= '9' && slot < 1000; v++) slot = slot * 10 + (uint32_t)(*v - '0');
+                    if (*v != ':') break;
+                    for (v++; *v >= '0' && *v <= '9' && type < 100000; v++) type = type * 10 + (uint32_t)(*v - '0');
+                    if (slot > GAME_SLOTS && slot <= MAX_SLOTS && type < INFO_VANILLA) kept[slot - GAME_SLOTS - 1] = type;
+                    while (*v == ' ' || *v == '\t') v++;
+                }
+            }
+            else if (is_wheel || is_lock || is_added || is_rearm || is_invert || is_fold || is_animate)
+            {
+                *(is_wheel ? &s->wheel : is_lock ? &s->page_lock : is_added ? &s->page_added : is_rearm ? &s->page_rearm :
+                  is_fold ? &s->collapse : is_animate ? &s->collapse_animate : &s->wheel_invert) =
                     !(_strnicmp(v, "off", 3) == 0 || _strnicmp(v, "no", 2) == 0 || _strnicmp(v, "false", 5) == 0 || *v == '0');
-                line = end != NULL ? end + 1 : NULL;
-                continue;
             }
-            uint32_t value = 0;
-            int digits = 0;
-            for (const char* v = eq + 1; *v; v++)
+            else
             {
-                if (*v >= '0' && *v <= '9') { value = value * 10 + (uint32_t)(*v - '0'); digits = 1; if (value > 1000) break; }
-                else if (digits || (*v != ' ' && *v != '\t')) break;
+                uint32_t value = 0;
+                int digits = 0;
+                for (; *v >= '0' && *v <= '9'; v++)
+                {
+                    value = value * 10 + (uint32_t)(*v - '0');
+                    digits = 1;
+                    if (value > 1000) break;
+                }
+                if (digits && key_len == 5 && memcmp(line, "slots", 5) == 0) s->slots = value;
+                else if (digits && key_len == 13 && memcmp(line, "collapse_rows", 13) == 0) s->collapse_rows = value;
             }
-            if (digits && key_len == 5 && memcmp(line, "slots", 5) == 0) g_slots = value;
-            else if (digits && key_len == 13 && memcmp(line, "collapse_rows", 13) == 0) g_fold_rows = value;
         }
         line = end != NULL ? end + 1 : NULL;
     }
-    hf->log(self, "read %s: slots = %u, collapse_rows = %u (before limits), collapse %s, collapse_animate %s, "
-            "page keys 0x%02X / 0x%02X, "
-            "page_wheel %s, page_wheel_invert %s, page_lock %s, page_added %s, page_rearm %s", path, g_slots,
-            g_fold_rows, g_fold_set ? "on" : "off", g_fold_animate ? "on" : "off", g_key_prev,
-            g_key_next, g_wheel_on ? "on" : "off", g_wheel_invert ? "on" : "off", g_page_lock ? "on" : "off",
-            g_page_added ? "on" : "off", g_page_rearm ? "on" : "off");
+    hf->log(self, "read %s: slots = %u, collapse_rows = %u (before limits), collapse %s, collapse_animate %s, page keys "
+            "0x%02X / 0x%02X, menu_key 0x%02X, page_wheel %s, page_wheel_invert %s, page_lock %s, page_added %s, "
+            "page_rearm %s", where, s->slots, s->collapse_rows, s->collapse ? "on" : "off",
+            s->collapse_animate ? "on" : "off", s->key_prev, s->key_next, s->menu_key, s->wheel ? "on" : "off", s->wheel_invert ? "on" : "off", s->page_lock ? "on" : "off",
+            s->page_added ? "on" : "off", s->page_rearm ? "on" : "off");
     if (old_hold)
         hf->log(self, "page_hold in %s is not a setting any more and was not read: pages change at any time now. "
-                "page_lock = on brings the old behaviour back", path);
+                "page_lock = on brings the old behaviour back", where);
     if (old_per_row)
-        hf->log(self, "per_row in %s is not a setting any more and was not read: the loadout's rows are of four", path);
+        hf->log(self, "per_row in %s is not a setting any more and was not read: the rows are of four", where);
+}
+
+/* A key as the file writes it: the letter or digit, F1 to F24, or the virtual-key code. */
+static void KeyText(uint32_t key, char* out)
+{
+    if ((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9')) { out[0] = (char)key; out[1] = 0; }
+    else if (key >= VK_F1 && key <= VK_F24) wsprintfA(out, "F%u", key - VK_F1 + 1);
+    else wsprintfA(out, "%u", key);
+}
+
+/* Writes the settings file from g_own and g_kept (a temporary file first, then put in its place): 1 written. */
+static int WriteSettings(void)
+{
+    wchar_t path[MAX_PATH + 64], temp[MAX_PATH + 72];
+    if (!SettingsPath(path, MAX_PATH + 64, 1)) return 0;
+    char text[4096], prev[12], next[12], menu[12], kept[MAX_EXTRA * 12] = "";
+    KeyText(g_own.key_prev, prev);
+    KeyText(g_own.key_next, next);
+    KeyText(g_own.menu_key, menu);
+    for (uint32_t k = 0; k < MAX_EXTRA; k++)
+        if (g_kept[k] != 0 && g_kept[k] < INFO_VANILLA) /* (a mod's stratagem may have another number next time) */
+        {
+            char one[12];
+            wsprintfA(one, kept[0] ? " %u:%u" : "%u:%u", k + GAME_SLOTS + 1, g_kept[k]);
+            lstrcatA(kept, one);
+        }
+    const Settings* s = &g_own;
+    int n = snprintf(text, sizeof text,
+        "# More Stratagem Slots settings. The settings menu in the game (menu_key below) changes them.\r\n"
+        "# Edit this file only while the game is closed, as the game writes it.\r\n"
+        "%s"
+        "\r\n"
+        "# Stratagem slots in the loadout, 4 to 20. Those that don't fit in the game's stratagem list are split into pages.\r\n"
+        "# With 4 the loadout screen stays the game's default, leaving only the paging for what other mods add.\r\n"
+        "# In co-op everyone has the host's number of slots.\r\n"
+        "slots = %u\r\n"
+        "\r\n"
+        "# Loadout screen: a loadout of collapse_rows rows of four or more (2 to 5) shows its first row, and a bar that\r\n"
+        "# shows and hides the others. With collapse off, every row always shows. With collapse_animate off, the rows\r\n"
+        "# show and hide at once.\r\n"
+        "collapse = %s\r\n"
+        "collapse_rows = %u\r\n"
+        "collapse_animate = %s\r\n"
+        "\r\n"
+        "# Keys for the previous and next page, while the stratagem list is open: a letter, a digit, or a Windows\r\n"
+        "# virtual-key code.\r\n"
+        "page_prev = %s\r\n"
+        "page_next = %s\r\n"
+        "\r\n"
+        "# The mouse wheel switches pages too: wheel up is the next page, or the previous one with page_wheel_invert on.\r\n"
+        "page_wheel = %s\r\n"
+        "page_wheel_invert = %s\r\n"
+        "\r\n"
+        "# Pages, each on or off:\r\n"
+        "# page_lock: no switching while a stratagem is in your hand or being called in. In co-op the host's is used.\r\n"
+        "# page_added: stratagems that other mods add during a mission go after your pages, not on every page.\r\n"
+        "# page_rearm: Eagle Rearm shows on every page once an Eagle has spent a use, not only on pages with an Eagle.\r\n"
+        "page_lock = %s\r\n"
+        "page_added = %s\r\n"
+        "page_rearm = %s\r\n"
+        "\r\n"
+        "# The key that opens and closes the settings menu, as for the page keys or F1 to F24. A change applies the next\r\n"
+        "# time the game starts.\r\n"
+        "menu_key = %s\r\n"
+        "\r\n"
+        "# Picks past the number of slots, kept for when it goes up again (slot:stratagem). The mod writes this line.\r\n"
+        "kept = %s\r\n",
+        g_old_file ? "#\r\n"
+                     "# These settings were copied from more-stratagem-slots.ini in your HellForge mods folder, and are\r\n"
+                     "# copied from there again each time the game starts while that file is there. Delete that file and\r\n"
+                     "# use this one instead.\r\n" : "",
+        s->slots, s->collapse ? "on" : "off", s->collapse_rows, s->collapse_animate ? "on" : "off", prev, next,
+        s->wheel ? "on" : "off", s->wheel_invert ? "on" : "off", s->page_lock ? "on" : "off",
+        s->page_added ? "on" : "off", s->page_rearm ? "on" : "off", menu, kept);
+    if (n <= 0 || n >= (int)sizeof text) return 0;
+    wsprintfW(temp, L"%s.tmp", path);
+    HANDLE file = CreateFileW(temp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE)
+    {
+        LOG_ONCE(LOG_SETTINGS, "the settings file could not be written (error %lu)", GetLastError());
+        return 0;
+    }
+    DWORD written = 0;
+    BOOL ok = WriteFile(file, text, (DWORD)n, &written, NULL) && written == (DWORD)n;
+    CloseHandle(file);
+    if (ok) ok = MoveFileExW(temp, path, MOVEFILE_REPLACE_EXISTING);
+    if (!ok)
+    {
+        LOG_ONCE(LOG_SETTINGS, "the settings file could not be written (error %lu)", GetLastError());
+        DeleteFileW(temp);
+        return 0;
+    }
+    return 1;
+}
+
+/* At the start: the defaults, then the settings file, then the old file over it when it is there (and the new file
+ * written from them, with a note that says so). A missing settings file is written with the defaults. */
+static void LoadSettings(void)
+{
+    static char text[4096]; /* (not on the stack: init runs on HellForge's thread) */
+    g_own = kDefaults;
+    g_old_file = 0;
+    memset(g_kept, 0, sizeof g_kept);
+    wchar_t path[MAX_PATH + 64];
+    int missing = 1, have_path = SettingsPath(path, MAX_PATH + 64, 0);
+    if (!have_path) hf->log(self, "no %%LOCALAPPDATA%% for the settings file; it is neither read nor written");
+    else if (ReadText(path, text, sizeof text, &missing))
+        ParseSettings(text, &g_own, g_kept, "the settings file (HellForgeMods\\" SETTINGS_NAME " in the game's AppData)");
+    char old_path[1024];
+    wchar_t old_wide[1024];
+    int old_missing = 1;
+    if (OldSettingsPath(old_path, sizeof old_path, old_wide, 1024) && ReadText(old_wide, text, sizeof text, &old_missing))
+    {
+        g_old_file = 1;
+        ParseSettings(text, &g_own, NULL, old_path);
+        hf->log(self, "%s is still there: its settings are copied into the settings file at every start, until it is "
+                "deleted", old_path);
+    }
+    ClampSettings(&g_own);
+    if (have_path && (g_old_file || missing))
+    {
+        if (WriteSettings())
+            hf->log(self, "settings file %s (HellForgeMods\\" SETTINGS_NAME " in the game's AppData; userdata\\"
+                    "environment\\Local in the HellForge folder)", g_old_file ? "written from the old file's settings" :
+                    "written with the defaults");
+    }
+}
+
+/* ---- the host's settings ----------------------------------------------------------------------------------------- */
+
+/* In co-op the host's slots and page_lock are everyone's. The host puts its own in a row of the mod's shared table
+ * (SDK 16: HellForge gives a player who joins later every row when they join); a joined player uses the row's while it
+ * is there, and their own again once solo or hosting. Their own are never changed by it. */
+#define HOST_ROW_KEY 0x5453484D5353ull /* "MSSHST" */
+#define HOST_MAGIC 0x3148534Du         /* "MSH1" */
+#define SYNC_EVERY_MS 250u
+#define SHARE_RETRY_MS 5000u
+typedef struct { uint32_t magic, slots, page_lock; } HostRow;
+static int g_can_share;      /* this HellForge has the shared table and the session's role */
+static int g_host_on;        /* joined, with the host's row: its settings are in force */
+static uint32_t g_host_slots;
+static int g_host_lock;
+static uint32_t g_role = HF_SESSION_SOLO;
+
+static void SyncHost(void)
+{
+    if (!g_can_share) return;
+    HfSession session;
+    memset(&session, 0, sizeof session);
+    hf->session(self, &session);
+    static HostRow shared;          /* the row this machine set as host, for this session version */
+    static uint32_t version = 0xFFFFFFFFu;
+    static ULONGLONG refused_at;
+    if (session.version != version || session.role != g_role)
+    {
+        if (session.role != g_role)
+            LOG_ONCE(LOG_SETTINGS, "co-op: %s", session.role == HF_SESSION_HOST ? "hosting; this machine's slots and "
+                     "page_lock are everyone's" : session.role == HF_SESSION_JOINER ? "joined; the host's slots and "
+                     "page_lock apply" : "solo; this machine's own settings apply");
+        version = session.version;
+        g_role = session.role;
+        memset(&shared, 0, sizeof shared);
+        refused_at = 0;
+    }
+    int on = 0;
+    if (g_role == HF_SESSION_HOST)
+    {
+        HostRow row = { HOST_MAGIC, g_own.slots, g_own.page_lock };
+        ULONGLONG ms = GetTickCount64();
+        if (memcmp(&row, &shared, sizeof row) != 0 && (refused_at == 0 || ms - refused_at >= SHARE_RETRY_MS))
+        {
+            if (hf->share_set(self, HOST_ROW_KEY, &row, sizeof row) == 0)
+            {
+                shared = row;
+                refused_at = 0;
+                LOG_ONCE(LOG_SETTINGS, "co-op: shared slots = %u, page_lock %s with the lobby", row.slots,
+                         row.page_lock ? "on" : "off");
+            }
+            else
+            {
+                refused_at = ms; /* the loader's log says why; tried again later */
+                LOG_ONCE(LOG_SETTINGS, "co-op: the shared table refused this machine's settings; tried again in %u s",
+                         SHARE_RETRY_MS / 1000);
+            }
+        }
+    }
+    else if (g_role == HF_SESSION_JOINER)
+    {
+        HostRow row;
+        memset(&row, 0, sizeof row);
+        if (hf->share_get(self, HOST_ROW_KEY, &row, sizeof row) == sizeof row && row.magic == HOST_MAGIC)
+        {
+            on = 1;
+            uint32_t slots = Clamp(row.slots, GAME_SLOTS, MAX_SLOTS);
+            if (!g_host_on || slots != g_host_slots || (row.page_lock != 0) != g_host_lock)
+                LOG_ONCE(LOG_SETTINGS, "co-op: the host's settings: slots = %u, page_lock %s", slots,
+                         row.page_lock ? "on" : "off");
+            g_host_slots = slots;
+            g_host_lock = row.page_lock != 0;
+        }
+    }
+    if (g_host_on && !on) LOG_ONCE(LOG_SETTINGS, "co-op: no host's settings now; this machine's own apply");
+    g_host_on = on;
+}
+
+/* ---- settings in force ------------------------------------------------------------------------------------------- */
+
+/* The globals from g_own and the host's row, outside a mission only: during one (and its loading) every change waits
+ * for its end, the host's too, so a mission plays with the settings it started with. A loadout card takes the collapse
+ * settings and the count at its build, so the next loadout screen shows them. The count goes above 4 only with the
+ * loadout screen's code known; its hooks go in the first time it does. */
+static void InstallLoadoutHooks(HfMod* mod);
+static int g_ticking;    /* Tick is registered */
+static int g_code_checked; /* GameLoaded checked the game's code */
+static volatile LONG g_in_game; /* a mission or its loading (Tick): no settings change, and the menu's Apply is off */
+
+static int InGame(void)
+{
+    uint32_t state = hf->game_state(self);
+    return state == HF_STATE_MISSION || state == HF_STATE_PREPARE_MISSION;
+}
+
+static void ApplySettings(int start)
+{
+    if (!start && InGame()) return; /* (asked again at every sync until the mission is over) */
+    const Settings* s = &g_own;
+    g_key_prev = s->key_prev;
+    g_key_next = s->key_next;
+    g_wheel_invert = s->wheel_invert;
+    g_fold_set = s->collapse;
+    g_fold_rows = s->collapse_rows;
+    g_fold_animate = s->collapse_animate;
+    if (s->wheel != g_wheel_on)
+    {
+        g_wheel_on = s->wheel;
+        if (g_wheel_on && g_hooked && g_ticking) StartWheel(); /* off: Tick stops taking the wheel (the thread stays) */
+    }
+
+    uint32_t slots = g_host_on ? g_host_slots : s->slots;
+    if (slots > GAME_SLOTS && g_code_checked && !g_loadout_code)
+    {
+        LOG_ONCE(LOG_SETTINGS, "slots = %u, but the loadout screen's code is not the one this mod knows: 4 slots", slots);
+        slots = GAME_SLOTS;
+    }
+    if (slots != g_slots)
+    {
+        if (!start)
+            LOG_ONCE(LOG_SETTINGS, "slots: %u -> %u (%s); the next loadout screen shows it", g_slots, slots,
+                     g_host_on ? "the host's" : "this machine's");
+        g_slots = slots;
+        g_extra = slots - GAME_SLOTS;
+    }
+    if (g_extra != 0 && g_hooked && !g_loadout_hooked && g_loadout_code) InstallLoadoutHooks(self);
+
+    int lock = g_host_on ? g_host_lock : s->page_lock;
+    if (!start && (lock != g_page_lock || s->page_added != g_page_added || s->page_rearm != g_page_rearm))
+        LOG_ONCE(LOG_SETTINGS, "page_lock %s, page_added %s, page_rearm %s", lock ? "on" : "off",
+                 s->page_added ? "on" : "off", s->page_rearm ? "on" : "off");
+    g_page_lock = lock;
+    g_page_added = s->page_added;
+    g_page_rearm = s->page_rearm;
+}
+
+/* Every game update: the menu's Apply (saved, then in force), the picks kept past the count when they changed, and the
+ * host's settings and those in force every SYNC_EVERY_MS. */
+static int MenuTake(Settings* out);
+static void MenuPublish(void);
+static void SettingsTick(void)
+{
+    static ULONGLONG synced;
+    InterlockedExchange(&g_in_game, InGame());
+    Settings asked;
+    int apply = MenuTake(&asked);
+    if (apply)
+    {
+        ClampSettings(&asked);
+        asked.unused = 0;
+        g_own = asked;
+        g_kept_dirty = 0;
+        int saved = WriteSettings();
+        LOG_ONCE(LOG_SETTINGS, "settings menu: applied%s; slots = %u, collapse %s (%u rows), page keys 0x%02X / 0x%02X, "
+                 "page_wheel %s%s, page_lock %s, page_added %s, page_rearm %s", saved ? " and saved" : " (not saved)",
+                 g_own.slots, g_own.collapse ? "on" : "off", g_own.collapse_rows, g_own.key_prev, g_own.key_next,
+                 g_own.wheel ? "on" : "off", g_own.wheel_invert ? " (inverted)" : "", g_own.page_lock ? "on" : "off",
+                 g_own.page_added ? "on" : "off", g_own.page_rearm ? "on" : "off");
+    }
+    else if (g_kept_dirty)
+    {
+        g_kept_dirty = 0;
+        WriteSettings();
+    }
+    ULONGLONG ms = GetTickCount64();
+    if (!apply && ms - synced < SYNC_EVERY_MS) return;
+    synced = ms;
+    SyncHost();
+    ApplySettings(0);
+    MenuPublish();
+}
+
+/* ---- the settings menu ------------------------------------------------------------------------------------------- */
+
+/* A screen over the game (SDK 17: add_screen), opened and closed with menu_key (F10 by default; the screen takes its
+ * key when it is added, so a new one works from the next start), with every setting and Apply. It opens anywhere, but
+ * Apply is off during a mission and its loading, where no setting changes. It is drawn on HellForge's render thread and
+ * never calls the game: it edits a draft (m_*, the render thread's own), Apply hands the draft to Tick (g_apply, under
+ * g_menu_lock), and Tick saves it, applies it and shows the result back (g_view). */
+static int g_menu_id;         /* add_screen's id; 0: no menu */
+static uint32_t g_menu_key;   /* the key it was added with (this session's) */
+static SRWLOCK g_menu_lock = SRWLOCK_INIT;
+typedef struct
+{
+    Settings own;         /* the player's own, saved */
+    int host_on, hosting, old_file;
+    uint32_t host_slots;
+    int host_lock;
+    int apply_pending;
+} MenuView;
+static MenuView g_view;   /* Tick writes it */
+static Settings g_apply;  /* the menu writes it */
+static int g_apply_pending;
+
+static Settings m_draft;  /* render thread */
+static int m_capture = -1; /* the key row waiting for a key, or -1 */
+static float m_saved;     /* seconds "SAVED" still shows */
+
+/* Tick: g_view from the settings now. */
+static void MenuPublish(void)
+{
+    if (g_menu_id == 0) return;
+    AcquireSRWLockExclusive(&g_menu_lock);
+    g_view.own = g_own;
+    g_view.host_on = g_host_on;
+    g_view.hosting = g_role == HF_SESSION_HOST;
+    g_view.old_file = g_old_file;
+    g_view.host_slots = g_host_slots;
+    g_view.host_lock = g_host_lock;
+    g_view.apply_pending = g_apply_pending;
+    ReleaseSRWLockExclusive(&g_menu_lock);
+}
+
+/* Tick: the menu's Apply, if it was pressed. */
+static int MenuTake(Settings* out)
+{
+    int taken = 0;
+    AcquireSRWLockExclusive(&g_menu_lock);
+    if (g_apply_pending)
+    {
+        *out = g_apply;
+        g_apply_pending = 0;
+        taken = 1;
+    }
+    ReleaseSRWLockExclusive(&g_menu_lock);
+    return taken;
+}
+
+enum { ROW_SLOTS, ROW_COLLAPSE, ROW_COLLAPSE_ROWS, ROW_COLLAPSE_ANIMATE, ROW_PREV, ROW_NEXT, ROW_WHEEL, ROW_INVERT,
+       ROW_LOCK, ROW_ADDED, ROW_REARM, ROW_MENU_KEY, ROW_COUNT };
+enum { KIND_STEP, KIND_TOGGLE, KIND_KEY };
+static const struct { const char* label; const char* tip; int kind; } kRows[ROW_COUNT] = {
+    { "Stratagem slots", "Slots in the loadout, 4 to 20. Those that don't fit in the stratagem list are split into "
+      "pages. Shows the next time the loadout screen opens.", KIND_STEP },
+    { "Collapse large loadouts", "A large loadout shows its first row, and a bar that shows and hides the others. "
+      "Shows the next time the loadout screen opens.", KIND_TOGGLE },
+    { "Rows to collapse", "How many rows of four a loadout needs before it collapses. Shows the next time the loadout "
+      "screen opens.", KIND_STEP },
+    { "Animate the collapse", "The rows open and close over a moment. Off, they show and hide at once.", KIND_TOGGLE },
+    { "Previous page key", "Click, then press the key for the previous page, while the stratagem list is open.",
+      KIND_KEY },
+    { "Next page key", "Click, then press the key for the next page, while the stratagem list is open.", KIND_KEY },
+    { "Mouse wheel", "The mouse wheel switches pages while the stratagem list is open.", KIND_TOGGLE },
+    { "Invert the mouse wheel", "Wheel up goes to the previous page and wheel down to the next one.", KIND_TOGGLE },
+    { "Page lock", "No switching pages while a stratagem is in your hand or being called in.", KIND_TOGGLE },
+    { "Added stratagems in pages", "Stratagems other mods add during a mission go after your pages, not on every page.",
+      KIND_TOGGLE },
+    { "Eagle Rearm on every page", "Eagle Rearm shows on every page once an Eagle has spent a use.", KIND_TOGGLE },
+    { "Settings menu key", "Click, then press the key that opens and closes this menu. A new key works the next time the "
+      "game starts.", KIND_KEY },
+};
+
+static uint8_t* RowFlag(Settings* s, int row)
+{
+    switch (row)
+    {
+    case ROW_COLLAPSE: return &s->collapse;
+    case ROW_COLLAPSE_ANIMATE: return &s->collapse_animate;
+    case ROW_WHEEL: return &s->wheel;
+    case ROW_INVERT: return &s->wheel_invert;
+    case ROW_LOCK: return &s->page_lock;
+    case ROW_ADDED: return &s->page_added;
+    default: return &s->page_rearm;
+    }
+}
+
+static void KeyName(uint32_t key, char* out, int size)
+{
+    if ((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9')) { out[0] = (char)key; out[1] = 0; return; }
+    LONG code = (LONG)(MapVirtualKeyA(key, MAPVK_VK_TO_VSC) << 16);
+    if ((key >= VK_PRIOR && key <= VK_DOWN) || key == VK_INSERT || key == VK_DELETE || key == VK_DIVIDE ||
+        key == VK_NUMLOCK || key == VK_RCONTROL || key == VK_RMENU)
+        code |= 1 << 24; /* an extended key */
+    if ((code >> 16) == 0 || GetKeyNameTextA(code, out, size) <= 0) wsprintfA(out, "KEY %u", key);
+    CharUpperA(out);
+}
+
+#define MENU_YELLOW HF_RGBA(255, 233, 0, 255)
+#define MENU_TEXT HF_RGBA(235, 235, 235, 255)
+#define MENU_DIM HF_RGBA(140, 140, 140, 255)
+#define MENU_NOTE HF_RGBA(255, 170, 60, 255)
+
+static int Over(const HfInput* in, float x0, float y0, float x1, float y1)
+{
+    return in->x >= x0 && in->x < x1 && in->y >= y0 && in->y < y1;
+}
+
+/* A button: 1 when it is clicked. `on`: drawn as chosen (yellow). */
+static int MenuButton(const HfDraw* d, const HfInput* in, float x0, float y0, float x1, float y1, const char* text,
+                      int enabled, int on)
+{
+    int over = enabled && Over(in, x0, y0, x1, y1);
+    HfColour fill = !enabled ? HF_RGBA(28, 28, 28, 255) : on ? MENU_YELLOW : over ? HF_RGBA(60, 60, 60, 255) :
+                    HF_RGBA(40, 40, 40, 255);
+    HfColour line = !enabled ? HF_RGBA(50, 50, 50, 255) : over || on ? MENU_YELLOW : HF_RGBA(90, 90, 90, 255);
+    HfColour ink = !enabled ? HF_RGBA(90, 90, 90, 255) : on ? HF_RGBA(20, 20, 20, 255) : MENU_TEXT;
+    d->rect(x0, y0, x1, y1, fill, line, over ? 2.0f : 1.0f);
+    d->text((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, text, 20.0f, HF_FACE_TITLE, HF_ALIGN_CENTRE, ink);
+    return over && (in->pressed & HF_MOUSE_LEFT) != 0;
+}
+
+/* Text wrapped at spaces to `width`: the y after its last line. */
+static float MenuWrap(const HfDraw* d, float x, float y, float width, const char* text, float size, HfColour colour)
+{
+    char line[256];
+    const char* rest = text;
+    while (*rest)
+    {
+        size_t fit = 0, n = 0;
+        while (rest[n] && n < sizeof line - 1)
+        {
+            size_t word = n;
+            while (rest[word] == ' ') word++;
+            while (rest[word] && rest[word] != ' ') word++;
+            if (word >= sizeof line) break;
+            memcpy(line, rest, word);
+            line[word] = 0;
+            if (fit != 0 && d->text_width(line, size, HF_FACE_BODY) > width) break;
+            fit = n = word;
+        }
+        if (fit == 0) fit = strlen(rest) < sizeof line - 1 ? strlen(rest) : sizeof line - 1;
+        memcpy(line, rest, fit);
+        line[fit] = 0;
+        d->text(x, y, line, size, HF_FACE_BODY, HF_ALIGN_LEFT, colour);
+        y += size * 1.35f;
+        rest += fit;
+        while (*rest == ' ') rest++;
+    }
+    return y;
+}
+
+static int MenuDraw(void* user, const HfDraw* d, const HfInput* in, float dt)
+{
+    (void)user;
+    if (in->closing) return 0;
+    MenuView v;
+    AcquireSRWLockShared(&g_menu_lock);
+    v = g_view;
+    ReleaseSRWLockShared(&g_menu_lock);
+    if (m_saved > 0.0f) m_saved -= dt;
+
+    const float width = 960.0f, row_h = 44.0f, left = (d->width - width) * 0.5f, right = left + width;
+    const float top = 40.0f, rows_top = top + 80.0f, group_gap = 40.0f, text_w = width - 72.0f;
+    const float bottom = rows_top + ROW_COUNT * row_h + 3 * group_gap + 250.0f;
+    int in_game = g_in_game != 0;
+    d->backdrop(0.6f, 0.4f, 10.0f);
+    d->rect(left, top, right, bottom, HF_RGBA(14, 16, 18, 238), HF_RGBA(70, 70, 70, 255), 1.0f);
+    d->rect(left, top, right, top + 4.0f, MENU_YELLOW, 0, 0.0f);
+    d->text(left + 36.0f, top + 46.0f, "MORE STRATAGEM SLOTS", 34.0f, HF_FACE_TITLE, HF_ALIGN_LEFT, MENU_TEXT);
+    d->text(right - 36.0f, top + 46.0f, "SETTINGS", 22.0f, HF_FACE_TITLE, HF_ALIGN_RIGHT, MENU_DIM);
+
+    /* a key for the row waiting for one: any key but Esc and the menu's own (both close the menu) */
+    if (m_capture >= 0)
+        for (uint32_t i = 0; i < in->key_count && i < 16; i++)
+        {
+            uint32_t key = in->keys[i];
+            if (key == VK_ESCAPE || key == g_menu_key || key == 0 || key > 254 || key == VK_LBUTTON ||
+                key == VK_RBUTTON || key == VK_MBUTTON || key == VK_XBUTTON1 || key == VK_XBUTTON2)
+                continue;
+            *(m_capture == ROW_PREV ? &m_draft.key_prev : m_capture == ROW_NEXT ? &m_draft.key_next : &m_draft.menu_key) =
+                key;
+            m_capture = -1;
+            break;
+        }
+    int clicked = (in->pressed & HF_MOUSE_LEFT) != 0, used = 0, tip = -1;
+    float y = rows_top;
+    for (int row = 0; row < ROW_COUNT; row++)
+    {
+        if (row == ROW_SLOTS || row == ROW_PREV || row == ROW_MENU_KEY)
+        {
+            d->text(left + 36.0f, y + 18.0f, row == ROW_SLOTS ? "LOADOUT" : row == ROW_PREV ? "PAGES IN A MISSION" : "MENU",
+                    20.0f, HF_FACE_TITLE, HF_ALIGN_LEFT, MENU_YELLOW);
+            y += group_gap;
+        }
+        int host = v.host_on && (row == ROW_SLOTS || row == ROW_LOCK); /* the host's while joined */
+        float y0 = y, y1 = y + row_h - 8.0f, cy = (y0 + y1) * 0.5f;
+        if (Over(in, left, y0, right, y + row_h)) tip = row;
+        d->text(left + 36.0f, cy, kRows[row].label, 22.0f, HF_FACE_BODY, HF_ALIGN_LEFT, host ? MENU_DIM : MENU_TEXT);
+        if (host) d->text(right - 330.0f, cy, "HOST'S", 18.0f, HF_FACE_TITLE, HF_ALIGN_RIGHT, MENU_DIM);
+        else if (row == ROW_MENU_KEY && m_draft.menu_key != g_menu_key)
+            d->text(right - 330.0f, cy, "AFTER A RESTART", 18.0f, HF_FACE_TITLE, HF_ALIGN_RIGHT, MENU_DIM);
+        float c1 = right - 36.0f, c0 = c1 - 280.0f;
+        char text[40];
+        if (kRows[row].kind == KIND_STEP)
+        {
+            uint32_t* value = row == ROW_SLOTS ? &m_draft.slots : &m_draft.collapse_rows;
+            uint32_t lo = row == ROW_SLOTS ? GAME_SLOTS : 2, hi = row == ROW_SLOTS ? MAX_SLOTS : MAX_SLOTS / PER_ROW;
+            uint32_t shown = host ? v.host_slots : *value;
+            if (MenuButton(d, in, c0, y0, c0 + 60.0f, y1, "-", !host && *value > lo, 0)) { (*value)--; used = 1; }
+            if (MenuButton(d, in, c1 - 60.0f, y0, c1, y1, "+", !host && *value < hi, 0)) { (*value)++; used = 1; }
+            d->rect(c0 + 66.0f, y0, c1 - 66.0f, y1, HF_RGBA(24, 24, 24, 255), HF_RGBA(60, 60, 60, 255), 1.0f);
+            wsprintfA(text, "%u", shown);
+            d->text((c0 + c1) * 0.5f, cy, text, 22.0f, HF_FACE_TITLE, HF_ALIGN_CENTRE, host ? MENU_DIM : MENU_TEXT);
+        }
+        else if (kRows[row].kind == KIND_TOGGLE)
+        {
+            uint8_t* flag = RowFlag(&m_draft, row);
+            int on = host ? v.host_lock : *flag;
+            if (MenuButton(d, in, c0, y0, (c0 + c1) * 0.5f - 3.0f, y1, "OFF", !host, !on) && on) { *flag = 0; used = 1; }
+            if (MenuButton(d, in, (c0 + c1) * 0.5f + 3.0f, y0, c1, y1, "ON", !host, on) && !on) { *flag = 1; used = 1; }
+        }
+        else
+        {
+            uint32_t key = row == ROW_PREV ? m_draft.key_prev : row == ROW_NEXT ? m_draft.key_next : m_draft.menu_key;
+            if (m_capture == row) lstrcpyA(text, "PRESS A KEY");
+            else KeyName(key, text, sizeof text);
+            if (MenuButton(d, in, c0, y0, c1, y1, text, 1, m_capture == row))
+            {
+                m_capture = m_capture == row ? -1 : row;
+                used = 1;
+            }
+        }
+        y += row_h;
+    }
+    if (clicked && !used) m_capture = -1; /* a click elsewhere: no key after all */
+
+    /* what the hovered row does (two lines' room), then what the player should know */
+    float note_y = y + 22.0f;
+    if (tip >= 0) MenuWrap(d, left + 36.0f, note_y, text_w, kRows[tip].tip, 18.0f, MENU_DIM);
+    note_y += 2.0f * 18.0f * 1.35f + 12.0f;
+    if (v.host_on)
+        note_y = MenuWrap(d, left + 36.0f, note_y, text_w, "You joined a host, so their stratagem slots and page lock "
+                          "apply while you play together.", 18.0f, MENU_TEXT);
+    else if (v.hosting)
+        note_y = MenuWrap(d, left + 36.0f, note_y, text_w, "You are hosting. Your stratagem slots and page lock apply to "
+                          "everyone in your lobby.", 18.0f, MENU_TEXT);
+    if (v.old_file)
+        MenuWrap(d, left + 36.0f, note_y, text_w, "more-stratagem-slots.ini in your HellForge mods folder replaces these "
+                 "settings each time the game starts. Delete that file to keep what you change here.", 18.0f, MENU_NOTE);
+
+    int changed = memcmp(&m_draft, &v.own, sizeof m_draft) != 0;
+    float by1 = bottom - 28.0f, by0 = by1 - 48.0f;
+    if (MenuButton(d, in, right - 36.0f - 180.0f, by0, right - 36.0f, by1, "CLOSE", 1, 0))
+        hf->screen_show(self, g_menu_id, 0);
+    if (MenuButton(d, in, right - 36.0f - 380.0f, by0, right - 36.0f - 200.0f, by1, "APPLY",
+                   changed && !v.apply_pending && !in_game, 0))
+    {
+        AcquireSRWLockExclusive(&g_menu_lock);
+        g_apply = m_draft;
+        g_apply_pending = g_view.apply_pending = 1;
+        ReleaseSRWLockExclusive(&g_menu_lock);
+        m_saved = 2.0f;
+    }
+    if (MenuButton(d, in, left + 36.0f, by0, left + 36.0f + 180.0f, by1, "DEFAULTS",
+                   memcmp(&m_draft, &kDefaults, sizeof m_draft) != 0, 0))
+        m_draft = kDefaults;
+    if (m_saved > 0.0f)
+        d->text(right - 36.0f - 400.0f, (by0 + by1) * 0.5f, "SAVED", 20.0f, HF_FACE_TITLE, HF_ALIGN_RIGHT, MENU_YELLOW);
+    else if (in_game) /* (no setting changes during a mission or its loading) */
+        d->text(right - 36.0f - 400.0f, (by0 + by1) * 0.5f, "APPLY IS OFF DURING A MISSION", 18.0f, HF_FACE_TITLE,
+                HF_ALIGN_RIGHT, MENU_NOTE);
+    else if (changed)
+        d->text(right - 36.0f - 400.0f, (by0 + by1) * 0.5f, "NOT APPLIED", 18.0f, HF_FACE_TITLE, HF_ALIGN_RIGHT,
+                MENU_DIM);
+    return 1;
+}
+
+static void MenuOpened(void* user, int open)
+{
+    (void)user;
+    if (!open) return;
+    AcquireSRWLockShared(&g_menu_lock);
+    m_draft = g_view.own;
+    ReleaseSRWLockShared(&g_menu_lock);
+    m_capture = -1;
+    m_saved = 0.0f;
+}
+
+static void AddMenu(const HfApi* api, HfMod* mod)
+{
+    if (api->size < offsetof(HfApi, screen_show) + sizeof(void*))
+    {
+        api->log(mod, "no settings menu (HellForge without screens over the game): the settings file still works");
+        return;
+    }
+    /* (static: the docs say only its name is copied) */
+    static HfScreen screen = { sizeof(HfScreen), "More Stratagem Slots settings", VK_F10, HF_SCREEN_MODAL, NULL,
+                               MenuDraw, MenuOpened, NULL };
+    screen.key = g_own.menu_key;
+    g_menu_id = api->add_screen(mod, &screen);
+    if (g_menu_id == 0 && screen.key != VK_F10) /* another screen has that key, say */
+    {
+        api->log(mod, "the settings menu's key 0x%02X was refused (modloader.log says why); trying F10", screen.key);
+        screen.key = VK_F10;
+        g_menu_id = api->add_screen(mod, &screen);
+    }
+    g_menu_key = screen.key;
+    char name[40];
+    KeyName(g_menu_key, name, sizeof name);
+    if (g_menu_id == 0) api->log(mod, "no settings menu (the screen was refused; modloader.log says why)");
+    else api->log(mod, "settings menu: %s opens and closes it", name);
 }
 
 /* ---- start ------------------------------------------------------------------------------------------------------- */
 
 /* What the game-loaded event found: which optional parts' code matched. Their hooks go in later, with the rest. */
 static int g_label_code, g_eagle_code, g_follow_code, g_ball_code, g_park_code;
-static int g_fold_wanted; /* collapse and collapse_rows: this loadout's rows get the fold strip, if its code is there */
-static int g_ticking;    /* Tick is registered */
+
+/* The loadout screen's hooks: with the rest when the count is above 4 then, else the first time it goes above 4 (until
+ * then the loadout screen is the game's own). The commit first, so the record keeps its extra slots from the first
+ * refresh on. A hook refused part of the way leaves the count at 4 from then on. */
+static void InstallLoadoutHooks(HfMod* mod)
+{
+    static const struct { uint32_t rva; void* detour; void** original; } loadout_hooks[] = {
+        { RVA_COMMIT, (void*)Commit, (void**)&g_commit },
+        { RVA_BUILD_PANEL, (void*)BuildPanel, (void**)&g_build_panel },
+        { RVA_REFRESH, (void*)Refresh, (void**)&g_refresh },
+        { RVA_SET_FOCUS, (void*)HookSetFocus, (void**)&g_set_focus },
+        { RVA_SET_SLOT, (void*)SetSlot, (void**)&g_set_slot },
+        { RVA_PICKER_INPUT, (void*)PickerInput, (void**)&g_picker_input },
+        { RVA_CLOSE_PICKER, (void*)ClosePicker, (void**)&g_close_picker },
+        { RVA_OPEN_PICKER, (void*)OpenPicker, (void**)&g_open_picker },
+        { RVA_HOVER, (void*)Hover, (void**)&g_hover },
+        { RVA_NAV, (void*)Nav, (void**)&g_nav },
+    };
+    if (g_loadout_hooked || !g_loadout_code) return;
+    ULONGLONG started = GetTickCount64();
+    g_late_hooks = g_hooked; /* after the main hooks: a loadout screen may be up already */
+    for (uint32_t i = 0; i < sizeof loadout_hooks / sizeof loadout_hooks[0]; i++)
+        if (hf->hook(mod, game + loadout_hooks[i].rva, loadout_hooks[i].detour, loadout_hooks[i].original) != 0)
+        {
+            hf->log(mod, "a loadout screen hook was refused (the log says why): 4 slots from now on");
+            g_loadout_code = 0;
+            g_slots = GAME_SLOTS;
+            g_extra = 0;
+            return;
+        }
+    g_loadout_hooked = 1;
+    if (g_late_hooks)
+        hf->log(mod, "loadout screen hooks in after %u ms (the count went above 4); a loadout screen up now gets its "
+                "extra slots the next time it opens", (unsigned)(GetTickCount64() - started));
+}
 
 /* Every hook, in one go. Not in the game-loaded event: HellForge sends that event to the mods one after another on its
  * watch thread, beside the game, and only after the last one moves the game's projectile list to where the projectiles
@@ -3537,23 +4375,9 @@ static void InstallHooks(HfMod* mod)
         { RVA_LIST_OPEN, (void*)ListOpen, (void**)&g_list_open },
         { RVA_COPY_LOADOUT, (void*)CopyLoadout, (void**)&g_copy_loadout },
     };
-    static const struct { uint32_t rva; void* detour; void** original; } loadout_hooks[] = {
-        { RVA_COMMIT, (void*)Commit, (void**)&g_commit },
-        { RVA_BUILD_PANEL, (void*)BuildPanel, (void**)&g_build_panel },
-        { RVA_REFRESH, (void*)Refresh, (void**)&g_refresh },
-        { RVA_SET_FOCUS, (void*)HookSetFocus, (void**)&g_set_focus },
-        { RVA_SET_SLOT, (void*)SetSlot, (void**)&g_set_slot },
-        { RVA_PICKER_INPUT, (void*)PickerInput, (void**)&g_picker_input },
-        { RVA_CLOSE_PICKER, (void*)ClosePicker, (void**)&g_close_picker },
-        { RVA_OPEN_PICKER, (void*)OpenPicker, (void**)&g_open_picker },
-        { RVA_HOVER, (void*)Hover, (void**)&g_hover },
-        { RVA_NAV, (void*)Nav, (void**)&g_nav },
-    };
     for (uint32_t i = 0; i < sizeof hooks / sizeof hooks[0]; i++)
         if (hf->hook(mod, game + hooks[i].rva, hooks[i].detour, hooks[i].original) != 0) return; /* the log says why */
-    for (uint32_t i = 0; i < sizeof loadout_hooks / sizeof loadout_hooks[0] && g_extra != 0; i++)
-        if (hf->hook(mod, game + loadout_hooks[i].rva, loadout_hooks[i].detour, loadout_hooks[i].original) != 0)
-            return; /* the log says why */
+    if (g_extra != 0) InstallLoadoutHooks(mod);
     g_label_ok = g_label_code &&
                  hf->hook(mod, game + RVA_LIST_UPDATE, (void*)ListUpdate, (void**)&g_list_update) == 0;
     int eagles = g_eagle_code;
@@ -3580,12 +4404,13 @@ static void InstallHooks(HfMod* mod)
     /* parking asks in the label's hook and tells a loadout's stratagems by the Eagles' table */
     g_park_ok = g_label_ok && g_eagles_ok && g_park_code;
     if (g_park_ok) g_available = (AvailableFn)(game + RVA_AVAILABLE);
-    if (g_ticking) StartWheel();
+    if (g_ticking) StartWheel(); /* (page_wheel off: none until it is turned on) */
     g_hooked = 1;
     hf->log(mod, "ready (hooks in after %u ms): %u stratagem slots%s, fold strip %s, page label %s, Eagles across pages "
             "%s, mouse wheel %s, parking %s, pages %s, thrown stratagem's end %s",
             (unsigned)(GetTickCount64() - started), g_slots,
-            g_extra == 0 ? " (the game's loadout screen; pages for what other mods add)" : "",
+            g_extra == 0 ? " (the game's loadout screen until the count goes above 4; pages for what other mods add)" :
+            !g_loadout_hooked ? " (loadout screen hooks refused: the game's)" : "",
             !g_fold_on ? "off" : g_frame_on ? "on" : "on (no outline)",
             g_label_ok ? "on" : "off",
             g_eagles_ok ? "on" : "off", g_wheel_thread != NULL ? "on" : "off", g_park_ok ? "on" : "off",
@@ -3607,13 +4432,22 @@ static void GameLoaded(HfMod* mod, HfEvent event, void* user)
                     kCode[i].name, kCode[i].rva);
             return;
         }
-    for (uint32_t i = 0; i < LOADOUT_CODE_COUNT && g_extra != 0; i++)
+    /* the loadout screen's: checked whatever the count, as it may go above 4 later */
+    g_loadout_code = 1;
+    for (uint32_t i = 0; i < LOADOUT_CODE_COUNT && g_loadout_code; i++)
         if (!hf->code_matches(game + kLoadoutCode[i].rva, kLoadoutCode[i].pattern))
         {
-            hf->log(mod, "the game's %s (0x%X) is not the code this mod knows (another game build?); nothing changed",
-                    kLoadoutCode[i].name, kLoadoutCode[i].rva);
-            return;
+            hf->log(mod, "the game's %s (0x%X) is not the code this mod knows (another game build?): the loadout screen "
+                    "stays the game's, with 4 slots; the pages still work", kLoadoutCode[i].name, kLoadoutCode[i].rva);
+            g_loadout_code = 0;
         }
+    if (g_loadout_code && hf->code_matches(game + RVA_COMMIT_BROADCAST, kCommitBroadcastCode))
+        commit_broadcast = (CommitBroadcastFn)(game + RVA_COMMIT_BROADCAST);
+    else if (g_loadout_code)
+        hf->log(mod, "the game's card commit (0x%X) is not the code this mod knows: a lower count cuts a loadout down at "
+                "the player's next pick, and kept picks are not put back", RVA_COMMIT_BROADCAST);
+    g_code_checked = 1;
+    if (!g_loadout_code && g_extra != 0) g_slots = GAME_SLOTS, g_extra = 0; /* (ApplySettings keeps it so) */
     widget_init = (WidgetInitFn)(game + RVA_WIDGET_INIT);
     widget_set_type = (WidgetSetTypeFn)(game + RVA_WIDGET_SET_TYPE);
     node_set_position = (NodeVec2Fn)(game + RVA_NODE_SET_POSITION);
@@ -3651,8 +4485,8 @@ static void GameLoaded(HfMod* mod, HfEvent event, void* user)
         node_set_visible = (NodeSetVisibleFn)(game + RVA_NODE_SET_VISIBLE);
     }
     /* the fold strip: a box and a rectangle of the game's own, and a text node like the label's */
-    g_fold_on = g_fold_wanted && g_label_code && hf->code_matches(game + RVA_NODE_INIT, kNodeInitCode);
-    if (g_fold_wanted && !g_fold_on)
+    g_fold_on = g_label_code && hf->code_matches(game + RVA_NODE_INIT, kNodeInitCode);
+    if (!g_fold_on)
         hf->log(mod, "the game's %s is not the code this mod knows: no fold strip, the loadout card shows every row",
                 g_label_code ? "node init (0x1446840)" : "text code");
     node_init = (NodeInitFn)(game + RVA_NODE_INIT);
@@ -3718,23 +4552,24 @@ HF_MOD_EXPORT int hellforge_mod_init(const HfApi* api, HfMod* mod)
     if (api->version < 13) return 1; /* code_matches */
     hf = api;
     self = mod;
-    ReadSettings();
-    g_slots = Clamp(g_slots, GAME_SLOTS, MAX_SLOTS);
-    g_extra = g_slots - GAME_SLOTS;
-    g_rows = (g_slots - 1) / PER_ROW;
-    g_fold_rows = Clamp(g_fold_rows, 2, MAX_SLOTS / PER_ROW);
-    g_fold_wanted = g_fold_set && g_rows + 1 >= g_fold_rows;
-    /* slots = 4: no extra slots, so the loadout screen is left to the game (no hooks there, see InstallHooks); the
-     * pages still take in what other mods add to the list during a mission (P.S.S.), and the guards on the game's
-     * limit of 16 still hold */
+    LoadSettings();
+    ApplySettings(1);
+    /* slots = 4: no extra slots, so the loadout screen is left to the game (no hooks there until the count goes above
+     * 4, see InstallLoadoutHooks); the pages still take in what other mods add to the list during a mission (P.S.S.),
+     * and the guards on the game's limit of 16 still hold */
     if (g_extra == 0) hf->log(mod, "slots = 4: the game's loadout screen; pages only for what other mods add");
     if (api->on(mod, HF_EVENT_GAME_LOADED, GameLoaded, NULL) != 0) return 1; /* on: 0 on success */
-    /* other players' cards (RemoteCards): the mod channel is SDK 16 */
-    if (g_extra != 0 && api->size >= offsetof(HfApi, send) + sizeof(void*))
+    /* other players' cards (RemoteCards) and the host's settings: the mod channel is SDK 16. Whatever the count: a
+     * player at 4 may follow a host above it. */
+    if (api->size >= offsetof(HfApi, send) + sizeof(void*))
     {
         g_can_send = api->subscribe(mod, HF_ON_MESSAGE, OnMessage, NULL, 0) == 1;
         if (!g_can_send) hf->log(mod, "no messages from the other players: their cards show only their first 4");
     }
+    g_can_share = api->size >= offsetof(HfApi, share_get) + sizeof(void*);
+    if (!g_can_share) hf->log(mod, "no shared table (HellForge too old?): in co-op each player keeps their own settings");
+    AddMenu(api, mod);
+    MenuPublish(); /* what the menu shows until the first game update */
     g_started = 1; /* the exports answer from here on */
     return 0;
 }
