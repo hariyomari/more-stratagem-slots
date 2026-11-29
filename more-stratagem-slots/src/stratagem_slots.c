@@ -311,6 +311,8 @@ static const char kBallEndedCode[] = "41 56 48 83 EC 50 3B 15 ?? ?? ?? ?? 4D 8B 
 #define NAV_DOWN 2
 #define SOUND_MOVE 3716460101u
 #define SOUND_SELECT 2736588357u
+#define SOUND_PICKED 2541040657u /* the stratagem picker's, as it closes after a pick that filled the slots
+                                  * (LoadoutScreen_PickerConfirm 0x146E0A0; its back button plays it too) */
 #define COMMIT_TYPES 0xA14Cu     /* where the commit reads the four types: PANEL_SLOTS + WIDGET_TYPE */
 #define SLOT_PITCH 85.0f         /* 80 px widget + 5 px gap, as the game lays out its four */
 #define SLOT_ORIGIN 30.0f
@@ -936,7 +938,8 @@ static void CtlEditEnd(int keep)
         uint32_t n = 0;
         for (const char* d = g_ctl_typed; *d; d++) n = n * 10 + (uint32_t)(*d - '0');
         n = n < GAME_SLOTS ? GAME_SLOTS : n > MAX_SLOTS ? MAX_SLOTS : n;
-        if (SetCount(n)) play_sound(0, SOUND_SELECT);
+        SetCount(n);
+        play_sound(0, SOUND_PICKED); /* a number put in: the stratagem picker's sound for a pick */
     }
     g_ctl_typed[0] = 0;
 }
@@ -980,6 +983,7 @@ static void CtlUpdate(Panel* p, uint8_t* cursor, uint8_t cursor_off)
         for (int part = 0; part < 3 && over < 0; part++)
             if (cursor_over(cursor, p->ctl + CTL_PART(part), 0)) over = part;
     if (cursor_off) over = -1;
+    if (over >= 0 && over != p->ctl_hover) play_sound(0, SOUND_MOVE); /* onto a part: a slot's hover sound */
     p->ctl_hover = over;
     int locked = CountLocked();
     if (locked) CtlEditEnd(0);
@@ -1022,7 +1026,7 @@ static int CtlClick(Panel* p)
         }
     }
     else if (SetCount(OwnSlots() + (part == CTL_PLUS_PART ? 1u : (uint32_t)-1)))
-        play_sound(0, SOUND_SELECT);
+        play_sound(0, SOUND_PICKED); /* as a typed number put in */
     CtlDraw(p);
     return 1;
 }
@@ -1784,6 +1788,7 @@ static uint64_t Hover(uint8_t* panel, uint64_t unused, uint8_t cursor_off)
                     cursor_over(cursor, p->strip, 0));
         if (over != p->strip_hover)
         {
+            if (over) play_sound(0, SOUND_MOVE); /* the sound a slot plays as the mouse comes onto it (0x18936D0) */
             p->strip_hover = over;
             StripDraw(p);
         }
@@ -3886,7 +3891,7 @@ static uint32_t Clamp(uint32_t v, uint32_t lo, uint32_t hi) { return v < lo ? lo
 /* The player's own settings (g_own): from the settings file at the start, and from the settings menu after. The ones in
  * force are the globals above, set from these by ApplySettings, with slots and page_lock the host's while joined (see
  * "the host's settings").
- * The settings file is %LOCALAPPDATA%\HellForgeMods\more-stratagem-slots.ini. HellForge gives the game a
+ * The settings file is %LOCALAPPDATA%\hariyomari\more-stratagem-slots.ini. HellForge gives the game a
  * %LOCALAPPDATA% of its own, in its folder (userdata\environment\Local, or a copy of it in the session's folder with the
  * sandbox on, copied back when the game closes), which the game can write while it runs; the mods folder is held
  * read-only for the whole session. Until 0.4.0 the settings were in mods\more-stratagem-slots.ini: while that file is
@@ -3895,14 +3900,18 @@ static uint32_t Clamp(uint32_t v, uint32_t lo, uint32_t hi) { return v < lo ? lo
 typedef struct
 {
     uint32_t slots, collapse_rows, key_prev, key_next, menu_key; /* keys: Windows virtual-key codes */
+    uint32_t menu_mods; /* MOD_...: held with menu_key */
     uint8_t collapse, collapse_animate, wheel, wheel_invert, page_lock, page_added, page_rearm;
     uint8_t unused; /* 0: no padding, so the menu compares two with memcmp */
 } Settings;
-static const Settings kDefaults = { 8, 2, 'Q', 'E', VK_F10, 1, 1, 1, 0, 0, 1, 1, 0 };
+#define KEYMOD_CTRL 1u
+#define KEYMOD_SHIFT 2u
+#define KEYMOD_ALT 4u
+static const Settings kDefaults = { 8, 2, 'Q', 'E', VK_OEM_PLUS, KEYMOD_CTRL, 1, 1, 1, 0, 0, 1, 1, 0 };
 static Settings g_own;   /* game thread */
 static int g_old_file;   /* mods\more-stratagem-slots.ini was there at the start: its settings were copied */
 #define SETTINGS_NAME "more-stratagem-slots.ini"
-#define SETTINGS_FOLDER L"HellForgeMods"
+#define SETTINGS_FOLDER L"hariyomari"
 
 static void ClampSettings(Settings* s)
 {
@@ -3910,17 +3919,27 @@ static void ClampSettings(Settings* s)
     s->collapse_rows = Clamp(s->collapse_rows, 2, MAX_SLOTS / PER_ROW);
     if (s->key_prev == 0 || s->key_prev > 254) s->key_prev = kDefaults.key_prev;
     if (s->key_next == 0 || s->key_next > 254) s->key_next = kDefaults.key_next;
-    /* the menu's key: not Esc (it closes the menu) nor a mouse button */
+    /* the menu's key: not Esc (it closes the menu), a mouse button nor a modifier on its own */
     uint32_t m = s->menu_key;
     if (m == 0 || m > 254 || m == VK_ESCAPE || m == VK_LBUTTON || m == VK_RBUTTON || m == VK_MBUTTON || m == VK_XBUTTON1 ||
-        m == VK_XBUTTON2)
+        m == VK_XBUTTON2 || m == VK_SHIFT || m == VK_CONTROL || m == VK_MENU || (m >= VK_LSHIFT && m <= VK_RMENU) ||
+        m == VK_LWIN || m == VK_RWIN)
+    {
         s->menu_key = kDefaults.menu_key;
+        s->menu_mods = kDefaults.menu_mods;
+    }
+    s->menu_mods &= KEYMOD_CTRL | KEYMOD_SHIFT | KEYMOD_ALT;
 }
 
-/* A key as the file gives it: one letter or digit, F1 to F24, or a virtual-key code of two digits or more. 0: none. */
+static int KeyEnd(char ch) { return ch == 0 || ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == '#'; }
+
+/* A key as the file gives it: one letter or digit, F1 to F24, Plus or Minus (the main keyboard's, or the numpad's), or
+ * a virtual-key code of two digits or more. 0: none. */
 static uint32_t ParseKey(const char* v)
 {
-    int end1 = v[1] == 0 || v[1] == ' ' || v[1] == '\t' || v[1] == '\r' || v[1] == '#';
+    if (_strnicmp(v, "plus", 4) == 0 && KeyEnd(v[4])) return VK_OEM_PLUS;
+    if (_strnicmp(v, "minus", 5) == 0 && KeyEnd(v[5])) return VK_OEM_MINUS;
+    int end1 = KeyEnd(v[1]);
     if (((*v >= 'A' && *v <= 'Z') || (*v >= 'a' && *v <= 'z') || (*v >= '0' && *v <= '9')) && end1)
         return (uint32_t)(*v >= 'a' && *v <= 'z' ? *v - 'a' + 'A' : *v);
     uint32_t code = 0;
@@ -3931,6 +3950,37 @@ static uint32_t ParseKey(const char* v)
     }
     for (; *v >= '0' && *v <= '9' && code < 256; v++) code = code * 10 + (uint32_t)(*v - '0');
     return code < 255 ? code : 0;
+}
+
+/* The menu's keys as the file gives them: Ctrl+, Shift+ and Alt+ (any order and case) in front of a key as ParseKey
+ * reads it; "Ctrl++" is Ctrl+Plus. 1 read. */
+static int ParseCombo(const char* v, uint32_t* key, uint32_t* mods)
+{
+    char text[40];
+    size_t n = 0;
+    while (!KeyEnd(v[n]) && n < sizeof text - 1) n++;
+    memcpy(text, v, n);
+    text[n] = 0;
+    uint32_t m = 0;
+    char* part = text;
+    for (;;)
+    {
+        char* plus = strchr(part, '+');
+        if (plus == NULL) break;
+        if (plus == part) /* "+" itself: the Plus key (the last part) */
+            break;
+        *plus = 0;
+        if (_stricmp(part, "ctrl") == 0 || _stricmp(part, "control") == 0) m |= KEYMOD_CTRL;
+        else if (_stricmp(part, "shift") == 0) m |= KEYMOD_SHIFT;
+        else if (_stricmp(part, "alt") == 0) m |= KEYMOD_ALT;
+        else return 0;
+        part = plus + 1;
+    }
+    uint32_t k = strcmp(part, "+") == 0 ? VK_OEM_PLUS : strcmp(part, "-") == 0 ? VK_OEM_MINUS : ParseKey(part);
+    if (k == 0) return 0;
+    *key = k;
+    *mods = m;
+    return 1;
 }
 
 /* The old file's path: beside the mod and not in its folder (the folder's files are what co-op compares, a zip install
@@ -4024,10 +4074,15 @@ static void ParseSettings(char* text, Settings* s, const char* where)
             if (key_len == 9 && memcmp(line, "page_hold", 9) == 0) old_hold = 1;
             /* (per_row, a setting until 0.3.0, neither: the rows are of four, as the game's own) */
             if (key_len == 7 && memcmp(line, "per_row", 7) == 0) old_per_row = 1;
-            if (is_prev || is_next || is_menu)
+            if (is_prev || is_next)
             {
                 uint32_t code = ParseKey(v);
-                if (code != 0) *(is_prev ? &s->key_prev : is_next ? &s->key_next : &s->menu_key) = code;
+                if (code != 0) *(is_prev ? &s->key_prev : &s->key_next) = code;
+            }
+            else if (is_menu)
+            {
+                uint32_t key = 0, mods = 0;
+                if (ParseCombo(v, &key, &mods)) s->menu_key = key, s->menu_mods = mods;
             }
             else if (is_wheel || is_lock || is_added || is_rearm || is_invert || is_fold || is_animate)
             {
@@ -4052,9 +4107,11 @@ static void ParseSettings(char* text, Settings* s, const char* where)
         line = end != NULL ? end + 1 : NULL;
     }
     hf->log(self, "read %s: slots = %u, collapse_rows = %u (before limits), collapse %s, collapse_animate %s, page keys "
-            "0x%02X / 0x%02X, menu_key 0x%02X, page_wheel %s, page_wheel_invert %s, page_lock %s, page_added %s, "
+            "0x%02X / 0x%02X, menu_key 0x%02X (modifiers %u), page_wheel %s, page_wheel_invert %s, page_lock %s, "
+            "page_added %s, "
             "page_rearm %s", where, s->slots, s->collapse_rows, s->collapse ? "on" : "off",
-            s->collapse_animate ? "on" : "off", s->key_prev, s->key_next, s->menu_key, s->wheel ? "on" : "off", s->wheel_invert ? "on" : "off", s->page_lock ? "on" : "off",
+            s->collapse_animate ? "on" : "off", s->key_prev, s->key_next, s->menu_key, s->menu_mods,
+            s->wheel ? "on" : "off", s->wheel_invert ? "on" : "off", s->page_lock ? "on" : "off",
             s->page_added ? "on" : "off", s->page_rearm ? "on" : "off");
     if (old_hold)
         hf->log(self, "page_hold in %s is not a setting any more and was not read: pages change at any time now. "
@@ -4063,10 +4120,12 @@ static void ParseSettings(char* text, Settings* s, const char* where)
         hf->log(self, "per_row in %s is not a setting any more and was not read: the rows are of four", where);
 }
 
-/* A key as the file writes it: the letter or digit, F1 to F24, or the virtual-key code. */
+/* A key as the file writes it: the letter or digit, F1 to F24, Plus or Minus, or the virtual-key code. */
 static void KeyText(uint32_t key, char* out)
 {
     if ((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9')) { out[0] = (char)key; out[1] = 0; }
+    else if (key == VK_OEM_PLUS || key == VK_ADD) lstrcpyA(out, "Plus");
+    else if (key == VK_OEM_MINUS || key == VK_SUBTRACT) lstrcpyA(out, "Minus");
     else if (key >= VK_F1 && key <= VK_F24) wsprintfA(out, "F%u", key - VK_F1 + 1);
     else wsprintfA(out, "%u", key);
 }
@@ -4076,14 +4135,17 @@ static int WriteSettings(void)
 {
     wchar_t path[MAX_PATH + 64], temp[MAX_PATH + 72];
     if (!SettingsPath(path, MAX_PATH + 64, 1)) return 0;
-    char text[4096], prev[12], next[12], menu[12];
+    char text[4096], prev[12], next[12], key[12], menu[40];
     KeyText(g_own.key_prev, prev);
     KeyText(g_own.key_next, next);
-    KeyText(g_own.menu_key, menu);
+    KeyText(g_own.menu_key, key);
+    uint32_t mods = g_own.menu_mods;
+    wsprintfA(menu, "%s%s%s%s", (mods & KEYMOD_CTRL) ? "Ctrl+" : "", (mods & KEYMOD_SHIFT) ? "Shift+" : "",
+              (mods & KEYMOD_ALT) ? "Alt+" : "", key);
     const Settings* s = &g_own;
     int n = snprintf(text, sizeof text,
-        "# More Stratagem Slots settings. The settings menu in the game (menu_key below) changes them.\r\n"
-        "# Edit this file only while the game is closed, as the game writes it.\r\n"
+        "# More Stratagem Slots\r\n"
+        "\r\n"
         "%s"
         "\r\n"
         "# Stratagem slots in the loadout, 4 to 20. Those that don't fit in the game's stratagem list are split into pages.\r\n"
@@ -4115,13 +4177,11 @@ static int WriteSettings(void)
         "page_added = %s\r\n"
         "page_rearm = %s\r\n"
         "\r\n"
-        "# The key that opens and closes the settings menu, as for the page keys or F1 to F24. A change applies the next\r\n"
-        "# time the game starts.\r\n"
+        "# The keys that open and close the settings menu, a key as for the page keys, F1 to F24, Plus or Minus,\r\n"
+        "# with Ctrl+, Shift+ or Alt+ in front if you like (Ctrl+Plus, Ctrl+Shift+M, F7).\r\n"
         "menu_key = %s\r\n",
         g_old_file ? "#\r\n"
-                     "# These settings were copied from more-stratagem-slots.ini in your HellForge mods folder, and are\r\n"
-                     "# copied from there again each time the game starts while that file is there. Delete that file and\r\n"
-                     "# use this one instead.\r\n" : "",
+                     "# This file was autogenerated from the more-stratagem-slots.ini file in your HellForge mods folder.\r\n" : "",
         s->slots, s->collapse ? "on" : "off", s->collapse_rows, s->collapse_animate ? "on" : "off", prev, next,
         s->wheel ? "on" : "off", s->wheel_invert ? "on" : "off", s->page_lock ? "on" : "off",
         s->page_added ? "on" : "off", s->page_rearm ? "on" : "off", menu);
@@ -4157,7 +4217,7 @@ static void LoadSettings(void)
     int missing = 1, have_path = SettingsPath(path, MAX_PATH + 64, 0);
     if (!have_path) hf->log(self, "no %%LOCALAPPDATA%% for the settings file; it is neither read nor written");
     else if (ReadText(path, text, sizeof text, &missing))
-        ParseSettings(text, &g_own, "the settings file (HellForgeMods\\" SETTINGS_NAME " in the game's AppData)");
+        ParseSettings(text, &g_own, "the settings file (hariyomari\\" SETTINGS_NAME " in the game's AppData)");
     char old_path[1024];
     wchar_t old_wide[1024];
     int old_missing = 1;
@@ -4172,7 +4232,7 @@ static void LoadSettings(void)
     if (have_path && (g_old_file || missing))
     {
         if (WriteSettings())
-            hf->log(self, "settings file %s (HellForgeMods\\" SETTINGS_NAME " in the game's AppData; userdata\\"
+            hf->log(self, "settings file %s (hariyomari\\" SETTINGS_NAME " in the game's AppData; userdata\\"
                     "environment\\Local in the HellForge folder)", g_old_file ? "written from the old file's settings" :
                     "written with the defaults");
     }
@@ -4257,14 +4317,14 @@ static void SyncHost(void)
 
 /* ---- settings in force ------------------------------------------------------------------------------------------- */
 
-/* The globals from g_own and the host's row, outside a mission only: during one (and its loading) every change waits
- * for its end, the host's too, so a mission plays with the settings it started with. A loadout card takes the collapse
- * settings and the count at its build, so the next loadout screen shows them. The count goes above 4 only with the
- * loadout screen's code known; its hooks go in the first time it does. */
+/* The globals from g_own and the host's row. The page keys, the wheel, page_rearm and the collapse settings at any
+ * time; slots, page_lock and page_added outside a mission (and its loading) only, the host's too, so the pages play a
+ * mission with what they started it with. Open loadout cards follow the count. It goes above 4 only with the loadout
+ * screen's code known; its hooks go in the first time it does. */
 static void InstallLoadoutHooks(HfMod* mod);
 static int g_ticking;    /* Tick is registered */
 static int g_code_checked; /* GameLoaded checked the game's code */
-static volatile LONG g_in_game; /* a mission or its loading (Tick): no settings change, and the menu's Apply is off */
+static volatile LONG g_in_game; /* a mission or its loading (Tick): slots, page_lock and page_added wait */
 
 static int InGame(void)
 {
@@ -4274,7 +4334,6 @@ static int InGame(void)
 
 static void ApplySettings(int start)
 {
-    if (!start && InGame()) return; /* (asked again at every sync until the mission is over) */
     const Settings* s = &g_own;
     g_key_prev = s->key_prev;
     g_key_next = s->key_next;
@@ -4287,6 +4346,10 @@ static void ApplySettings(int start)
         g_wheel_on = s->wheel;
         if (g_wheel_on && g_hooked && g_ticking) StartWheel(); /* off: Tick stops taking the wheel (the thread stays) */
     }
+    if (!start && s->page_rearm != g_page_rearm)
+        LOG_ONCE(LOG_SETTINGS, "page_rearm %s", s->page_rearm ? "on" : "off");
+    g_page_rearm = s->page_rearm;
+    if (!start && InGame()) return; /* the rest after the mission (asked again at every sync) */
 
     uint32_t slots = g_host_on ? g_host_slots : s->slots;
     if (slots > GAME_SLOTS && g_code_checked && !g_loadout_code)
@@ -4305,12 +4368,10 @@ static void ApplySettings(int start)
     if (g_extra != 0 && g_hooked && !g_loadout_hooked && g_loadout_code) InstallLoadoutHooks(self);
 
     int lock = g_host_on ? g_host_lock : s->page_lock;
-    if (!start && (lock != g_page_lock || s->page_added != g_page_added || s->page_rearm != g_page_rearm))
-        LOG_ONCE(LOG_SETTINGS, "page_lock %s, page_added %s, page_rearm %s", lock ? "on" : "off",
-                 s->page_added ? "on" : "off", s->page_rearm ? "on" : "off");
+    if (!start && (lock != g_page_lock || s->page_added != g_page_added))
+        LOG_ONCE(LOG_SETTINGS, "page_lock %s, page_added %s", lock ? "on" : "off", s->page_added ? "on" : "off");
     g_page_lock = lock;
     g_page_added = s->page_added;
-    g_page_rearm = s->page_rearm;
 }
 
 /* The count control's: not there while joined (the host's count is everyone's), and off during a mission. */
@@ -4336,10 +4397,12 @@ static int SetCount(uint32_t slots)
  * host's settings and those in force every SYNC_EVERY_MS. */
 static int MenuTake(Settings* out);
 static void MenuPublish(void);
+static void MenuKeyTick(void);
 static void SettingsTick(void)
 {
     static ULONGLONG synced;
     InterlockedExchange(&g_in_game, InGame());
+    MenuKeyTick();
     Settings asked;
     int apply = MenuTake(&asked);
     if (apply)
@@ -4364,13 +4427,16 @@ static void SettingsTick(void)
 
 /* ---- the settings menu ------------------------------------------------------------------------------------------- */
 
-/* A screen over the game (SDK 17: add_screen), opened and closed with menu_key (F10 by default; the screen takes its
- * key when it is added, so a new one works from the next start), with every setting and Apply. It opens anywhere, but
- * Apply is off during a mission and its loading, where no setting changes. It is drawn on HellForge's render thread and
- * never calls the game: it edits a draft (m_*, the render thread's own), Apply hands the draft to Tick (g_apply, under
- * g_menu_lock), and Tick saves it, applies it and shows the result back (g_view). */
-static int g_menu_id;         /* add_screen's id; 0: no menu */
-static uint32_t g_menu_key;   /* the key it was added with (this session's) */
+/* A screen over the game (SDK 17: add_screen) with every setting and Apply, opened and closed with menu_key (Ctrl+Plus
+ * by default). A screen's own key can't have Ctrl, Shift or Alt, so the screen has none and MenuKeyTick watches the
+ * keys; a new one works at once. It opens anywhere; during a mission and its loading, Apply saves everything and the
+ * slots, page lock and added stratagems wait for the mission's end (their rows say so, see ApplySettings). It is drawn
+ * on HellForge's render thread and never calls the game: it edits a draft (m_*, the render thread's own), Apply hands
+ * the draft to Tick (g_apply, under g_menu_lock), and Tick saves it, applies it and shows the result back (g_view). It
+ * dims the game behind it but leaves it moving (no backdrop: that is a still of the frame the screen opened on). */
+static int g_menu_id;                  /* add_screen's id; 0: no menu */
+static volatile LONG g_menu_open;      /* between opened(1) and opened(0) */
+static volatile LONG g_menu_capturing; /* a key row waits for a key: the menu's keys then don't close it */
 static SRWLOCK g_menu_lock = SRWLOCK_INIT;
 typedef struct
 {
@@ -4418,29 +4484,61 @@ static int MenuTake(Settings* out)
     return taken;
 }
 
+/* The key is down: Plus and Minus on the main keyboard or the numpad. */
+static int KeyDown(uint32_t key)
+{
+    if ((GetAsyncKeyState((int)key) & 0x8000) != 0) return 1;
+    if (key == VK_OEM_PLUS) return (GetAsyncKeyState(VK_ADD) & 0x8000) != 0;
+    if (key == VK_OEM_MINUS) return (GetAsyncKeyState(VK_SUBTRACT) & 0x8000) != 0;
+    return 0;
+}
+
+static uint32_t ModsDown(void)
+{
+    return ((GetAsyncKeyState(VK_CONTROL) & 0x8000) ? KEYMOD_CTRL : 0) |
+           ((GetAsyncKeyState(VK_SHIFT) & 0x8000) ? KEYMOD_SHIFT : 0) |
+           ((GetAsyncKeyState(VK_MENU) & 0x8000) ? KEYMOD_ALT : 0);
+}
+
+/* Tick: the menu's keys (the key pressed with exactly its modifiers, the game in front) open or close it. */
+static void MenuKeyTick(void)
+{
+    static int was;
+    if (g_menu_id == 0) return;
+    int down = GameFocused() && KeyDown(g_own.menu_key) && ModsDown() == g_own.menu_mods;
+    if (down && !was && !g_menu_capturing) hf->screen_show(self, g_menu_id, g_menu_open ? 0 : 1);
+    was = down;
+}
+
 enum { ROW_SLOTS, ROW_COLLAPSE, ROW_COLLAPSE_ROWS, ROW_COLLAPSE_ANIMATE, ROW_PREV, ROW_NEXT, ROW_WHEEL, ROW_INVERT,
        ROW_LOCK, ROW_ADDED, ROW_REARM, ROW_MENU_KEY, ROW_COUNT };
 enum { KIND_STEP, KIND_TOGGLE, KIND_KEY };
+/* Lower case throughout, as the menu shows it. */
 static const struct { const char* label; const char* tip; int kind; } kRows[ROW_COUNT] = {
-    { "Stratagem slots", "Slots in the loadout, 4 to 20. Those that don't fit in the stratagem list are split into "
-      "pages. Shows the next time the loadout screen opens.", KIND_STEP },
-    { "Collapse large loadouts", "A large loadout shows its first row, and a bar that shows and hides the others. "
-      "Shows the next time the loadout screen opens.", KIND_TOGGLE },
-    { "Rows to collapse", "How many rows of four a loadout needs before it collapses. Shows the next time the loadout "
-      "screen opens.", KIND_STEP },
-    { "Animate the collapse", "The rows open and close over a moment. Off, they show and hide at once.", KIND_TOGGLE },
-    { "Previous page key", "Click, then press the key for the previous page, while the stratagem list is open.",
-      KIND_KEY },
-    { "Next page key", "Click, then press the key for the next page, while the stratagem list is open.", KIND_KEY },
-    { "Mouse wheel", "The mouse wheel switches pages while the stratagem list is open.", KIND_TOGGLE },
-    { "Invert the mouse wheel", "Wheel up goes to the previous page and wheel down to the next one.", KIND_TOGGLE },
-    { "Page lock", "No switching pages while a stratagem is in your hand or being called in.", KIND_TOGGLE },
-    { "Added stratagems in pages", "Stratagems other mods add during a mission go after your pages, not on every page.",
+    { "stratagem slots", "slots in the loadout, clamped from 4 to 20. stratagems that don't fit in the stratagem list "
+      "are split into pages.", KIND_STEP },
+    { "collapse large loadouts", "a large loadout shows only its first row, with a bar under it that shows and hides "
+      "the other rows.", KIND_TOGGLE },
+    { "rows to collapse", "how many rows of four a loadout needs before it collapses.", KIND_STEP },
+    { "animate the collapse", "the rows open and close over a moment. when off, they show and hide at once.",
       KIND_TOGGLE },
-    { "Eagle Rearm on every page", "Eagle Rearm shows on every page once an Eagle has spent a use.", KIND_TOGGLE },
-    { "Settings menu key", "Click, then press the key that opens and closes this menu. A new key works the next time the "
-      "game starts.", KIND_KEY },
+    { "previous page key", "the key that goes to the previous page while the stratagem list is open.",
+      KIND_KEY },
+    { "next page key", "the key that goes to the next page while the stratagem list is open.",
+      KIND_KEY },
+    { "mouse wheel", "use the mouse wheel to switch pages while the stratagem list is open.", KIND_TOGGLE },
+    { "invert the mouse wheel", "wheel up goes to the previous page and wheel down to the next.", KIND_TOGGLE },
+    { "page lock", "stops you from switching pages while a stratagem is in your hand or being called in.",
+      KIND_TOGGLE },
+    { "added stratagems in pages", "stratagems that other mods add during a mission go in pages after yours instead "
+      "of on every page.", KIND_TOGGLE },
+    { "eagle rearm on every page", "shows eagle rearm on every page once an eagle has spent a use.", KIND_TOGGLE },
+    { "settings menu key", "the key that opens and closes this menu, with or without modifier keys.", KIND_KEY },
 };
+
+/* The rows that wait for the mission's end (ApplySettings), and those the host sets for everyone in co-op. */
+static int RowWaits(int row) { return row == ROW_SLOTS || row == ROW_LOCK || row == ROW_ADDED; }
+static int RowShared(int row) { return row == ROW_SLOTS || row == ROW_LOCK; }
 
 static uint8_t* RowFlag(Settings* s, int row)
 {
@@ -4458,41 +4556,128 @@ static uint8_t* RowFlag(Settings* s, int row)
 
 static void KeyName(uint32_t key, char* out, int size)
 {
-    if ((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9')) { out[0] = (char)key; out[1] = 0; return; }
+    if (key >= 'A' && key <= 'Z') { out[0] = (char)(key - 'A' + 'a'); out[1] = 0; return; }
+    if (key >= '0' && key <= '9') { out[0] = (char)key; out[1] = 0; return; }
+    if (key == VK_OEM_PLUS) { lstrcpynA(out, "plus", size); return; }
+    if (key == VK_OEM_MINUS) { lstrcpynA(out, "minus", size); return; }
     LONG code = (LONG)(MapVirtualKeyA(key, MAPVK_VK_TO_VSC) << 16);
     if ((key >= VK_PRIOR && key <= VK_DOWN) || key == VK_INSERT || key == VK_DELETE || key == VK_DIVIDE ||
         key == VK_NUMLOCK || key == VK_RCONTROL || key == VK_RMENU)
         code |= 1 << 24; /* an extended key */
-    if ((code >> 16) == 0 || GetKeyNameTextA(code, out, size) <= 0) wsprintfA(out, "KEY %u", key);
-    CharUpperA(out);
+    if ((code >> 16) == 0 || GetKeyNameTextA(code, out, size) <= 0) wsprintfA(out, "key %u", key);
+    CharLowerA(out);
 }
 
-#define MENU_YELLOW HF_RGBA(255, 233, 0, 255)
-#define MENU_TEXT HF_RGBA(235, 235, 235, 255)
-#define MENU_DIM HF_RGBA(140, 140, 140, 255)
-#define MENU_NOTE HF_RGBA(255, 170, 60, 255)
+/* The menu's keys as the menu shows them: "ctrl + plus". */
+static void ComboName(uint32_t key, uint32_t mods, char* out, int size)
+{
+    char name[32];
+    KeyName(key, name, sizeof name);
+    wsprintfA(out, "%s%s%s%s", (mods & KEYMOD_CTRL) ? "ctrl + " : "", (mods & KEYMOD_SHIFT) ? "shift + " : "",
+              (mods & KEYMOD_ALT) ? "alt + " : "", name);
+    out[size - 1] = 0;
+}
+
+static int IsModifier(uint32_t key)
+{
+    return key == VK_SHIFT || key == VK_CONTROL || key == VK_MENU || (key >= VK_LSHIFT && key <= VK_RMENU) ||
+           key == VK_LWIN || key == VK_RWIN;
+}
+
+/* A row's default, as the hover card shows it. */
+static void RowDefault(int row, char* out, int size)
+{
+    const Settings* s = &kDefaults;
+    if (row == ROW_SLOTS) wsprintfA(out, "%u", s->slots);
+    else if (row == ROW_COLLAPSE_ROWS) wsprintfA(out, "%u", s->collapse_rows);
+    else if (row == ROW_PREV) KeyName(s->key_prev, out, size);
+    else if (row == ROW_NEXT) KeyName(s->key_next, out, size);
+    else if (row == ROW_MENU_KEY) ComboName(s->menu_key, s->menu_mods, out, size);
+    else lstrcpynA(out, *RowFlag((Settings*)s, row) ? "on" : "off", size);
+}
+
+/* The look: greys, the game's fonts, lower case; light grey for what is chosen, gold for the host's. */
+#define MENU_TEXT HF_RGBA(207, 207, 207, 255)
+#define MENU_TITLE HF_RGBA(218, 218, 218, 255)
+#define MENU_DIM HF_RGBA(134, 137, 142, 255)
+#define MENU_FAINT HF_RGBA(116, 119, 124, 255)
+#define MENU_LINE HF_RGBA(52, 55, 59, 255)
+#define MENU_GOLD HF_RGBA(194, 168, 78, 255)
+#define MENU_NOTE HF_RGBA(214, 150, 80, 255)
 
 static int Over(const HfInput* in, float x0, float y0, float x1, float y1)
 {
     return in->x >= x0 && in->x < x1 && in->y >= y0 && in->y < y1;
 }
 
-/* A button: 1 when it is clicked. `on`: drawn as chosen (yellow). */
-static int MenuButton(const HfDraw* d, const HfInput* in, float x0, float y0, float x1, float y1, const char* text,
-                      int enabled, int on)
+/* Every size in the menu, in the screen's units (1080 high, whatever the resolution), times this. */
+#define MENU_SCALE 1.17f
+#define K(n) ((n) * MENU_SCALE)
+#define MENU_HOT_LINE HF_RGBA(150, 153, 158, 255)    /* an outline under the mouse */
+#define MENU_FOCUS_LINE HF_RGBA(214, 214, 214, 255)  /* ... and a box waiting for a key */
+
+/* A box of the menu: 1 when it is clicked. Looks: 0 a plain box, 1 chosen (light), 2 an outline (an unchosen
+ * choice), 3 the host's chosen, 4 off, 5 a plain box with the focus (waiting for a key). */
+static int m_box_hit; /* render thread: the mouse is over a box this frame */
+static int MenuBox(const HfDraw* d, const HfInput* in, float x0, float y0, float x1, float y1, const char* text,
+                   int look)
 {
+    int enabled = look != 3 && look != 4;
+    if (Over(in, x0, y0, x1, y1)) m_box_hit = 1; /* (on or off: not a place to drag the menu from) */
     int over = enabled && Over(in, x0, y0, x1, y1);
-    HfColour fill = !enabled ? HF_RGBA(28, 28, 28, 255) : on ? MENU_YELLOW : over ? HF_RGBA(60, 60, 60, 255) :
-                    HF_RGBA(40, 40, 40, 255);
-    HfColour line = !enabled ? HF_RGBA(50, 50, 50, 255) : over || on ? MENU_YELLOW : HF_RGBA(90, 90, 90, 255);
-    HfColour ink = !enabled ? HF_RGBA(90, 90, 90, 255) : on ? HF_RGBA(20, 20, 20, 255) : MENU_TEXT;
-    d->rect(x0, y0, x1, y1, fill, line, over ? 2.0f : 1.0f);
-    d->text((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, text, 20.0f, HF_FACE_TITLE, HF_ALIGN_CENTRE, ink);
+    HfColour fill, line, ink;
+    float thick = 1.0f;
+    uint32_t face = HF_FACE_BODY;
+    switch (look)
+    {
+    case 1: fill = line = HF_RGBA(212, 212, 212, 255); ink = HF_RGBA(17, 17, 17, 255); face = HF_FACE_TITLE; break;
+    case 2: fill = 0; line = HF_RGBA(68, 71, 76, 255); ink = HF_RGBA(133, 136, 141, 255); break;
+    case 3: fill = line = HF_RGBA(92, 94, 98, 255); ink = HF_RGBA(26, 26, 26, 255); face = HF_FACE_TITLE; break;
+    case 4: fill = 0; line = HF_RGBA(51, 54, 58, 255); ink = HF_RGBA(90, 93, 98, 255); break;
+    default: fill = HF_RGBA(42, 44, 48, 255); line = HF_RGBA(68, 71, 76, 255); ink = MENU_TEXT; break;
+    }
+    if (over && look != 1)
+    {
+        line = MENU_HOT_LINE;
+        ink = HF_RGBA(235, 235, 235, 255);
+    }
+    if (look == 5)
+    {
+        line = MENU_FOCUS_LINE;
+        thick = 2.0f;
+    }
+    d->rect(x0, y0, x1, y1, fill, line, thick);
+    d->text((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, text, K(13.0f), face, HF_ALIGN_CENTRE, ink);
     return over && (in->pressed & HF_MOUSE_LEFT) != 0;
 }
 
-/* Text wrapped at spaces to `width`: the y after its last line. */
-static float MenuWrap(const HfDraw* d, float x, float y, float width, const char* text, float size, HfColour colour)
+/* The co-op mark: a small solid crown, centred at x, y. */
+static void SharedMark(const HfDraw* d, float x, float y, HfColour colour)
+{
+    static const HfPoint kCrown[7] = { { 1.5f, 8.6f }, { 1.5f, 2.6f }, { 4.6f, 5.4f }, { 7.0f, 1.2f }, { 9.4f, 5.4f },
+                                       { 12.5f, 2.6f }, { 12.5f, 8.6f } };
+    HfPoint points[7];
+    for (int i = 0; i < 7; i++) points[i] = (HfPoint){ x + K(kCrown[i].x - 7.0f), y + K(kCrown[i].y - 5.0f) };
+    d->polygon(points, 7, colour);
+}
+
+/* The row's setting differs between two settings (the draft and what is saved: the row is marked " *"). */
+static int RowChanged(const Settings* a, const Settings* b, int row)
+{
+    switch (row)
+    {
+    case ROW_SLOTS: return a->slots != b->slots;
+    case ROW_COLLAPSE_ROWS: return a->collapse_rows != b->collapse_rows;
+    case ROW_PREV: return a->key_prev != b->key_prev;
+    case ROW_NEXT: return a->key_next != b->key_next;
+    case ROW_MENU_KEY: return a->menu_key != b->menu_key || a->menu_mods != b->menu_mods;
+    default: return *RowFlag((Settings*)a, row) != *RowFlag((Settings*)b, row);
+    }
+}
+
+/* Text wrapped at spaces to `width` (drawn when `draw`): the y after its last line. */
+static float MenuWrap(const HfDraw* d, float x, float y, float width, const char* text, float size, uint32_t face,
+                      HfColour colour, int draw)
 {
     char line[256];
     const char* rest = text;
@@ -4507,18 +4692,96 @@ static float MenuWrap(const HfDraw* d, float x, float y, float width, const char
             if (word >= sizeof line) break;
             memcpy(line, rest, word);
             line[word] = 0;
-            if (fit != 0 && d->text_width(line, size, HF_FACE_BODY) > width) break;
+            if (fit != 0 && d->text_width(line, size, face) > width) break;
             fit = n = word;
         }
         if (fit == 0) fit = strlen(rest) < sizeof line - 1 ? strlen(rest) : sizeof line - 1;
         memcpy(line, rest, fit);
         line[fit] = 0;
-        d->text(x, y, line, size, HF_FACE_BODY, HF_ALIGN_LEFT, colour);
+        if (draw) d->text(x, y + size * 0.6f, line, size, face, HF_ALIGN_LEFT, colour);
         y += size * 1.35f;
         rest += fit;
         while (*rest == ' ') rest++;
     }
     return y;
+}
+
+/* A card at the mouse: a first line in the heavier face (light: the regular one, in the descriptions' grey, as the
+ * version's release date has it), then (body not NULL) more in the regular one, wrapped. Kept on the screen. */
+static void HoverCard(const HfDraw* d, const HfInput* in, const char* first, const char* body, int light)
+{
+    const float size = K(13.0f), line = size * 1.35f, inset = K(10.0f);
+    const uint32_t face = light ? HF_FACE_BODY : HF_FACE_TITLE;
+    float width = K(250.0f), inner = width - 2.0f * inset;
+    if (body == NULL) width = d->text_width(first, size, face) + 2.0f * inset;
+    float height = K(8.0f) + line + (body != NULL ? K(3.0f) + MenuWrap(d, 0, 0, inner, body, size, HF_FACE_BODY, 0, 0) :
+                                     0.0f) + K(6.0f);
+    float x = in->x + K(16.0f), y = in->y + K(20.0f);
+    if (x + width > d->width - 4.0f) x = in->x - K(16.0f) - width;
+    if (y + height > d->height - 4.0f) y = in->y - K(8.0f) - height;
+    d->rect(x, y, x + width, y + height, HF_RGBA(27, 29, 32, 250), HF_RGBA(58, 60, 64, 255), 1.0f);
+    d->text(x + inset, y + K(8.0f) + size * 0.6f, first, size, face, HF_ALIGN_LEFT,
+            light ? HF_RGBA(167, 170, 174, 255) : HF_RGBA(228, 228, 228, 255));
+    if (body != NULL)
+        MenuWrap(d, x + inset, y + K(8.0f) + line + K(3.0f), inner, body, size, HF_FACE_BODY,
+                 HF_RGBA(167, 170, 174, 255), 1);
+}
+
+static char g_version[24];  /* the mod's version, its release date and its id, from its manifest (MenuVersion), ""
+                             * unknown */
+static char g_released[24];
+static char g_id[64];
+static float m_wheel;       /* render thread: a wheel's part of a notch over a number */
+static float m_move_x, m_move_y;   /* render thread: how far the menu was dragged from the middle (kept until the game
+                                    * closes) */
+static int m_dragging;             /* ... being dragged by its title line */
+static float m_grab_x, m_grab_y;   /* ... the mouse's place then, less the move */
+
+/* A string field of a small JSON object (the manifest's), into out; "" when it has none. */
+static void JsonText(const char* json, const char* key, char* out, size_t size)
+{
+    char quoted[40];
+    out[0] = 0;
+    snprintf(quoted, sizeof quoted, "\"%s\"", key);
+    const char* v = strstr(json, quoted);
+    if (v != NULL) v = strchr(v + strlen(quoted), ':');
+    if (v != NULL) v = strchr(v, '"');
+    if (v == NULL) return;
+    v++;
+    size_t n = 0;
+    while (v[n] && v[n] != '"' && n < size - 1) n++;
+    memcpy(out, v, n);
+    out[n] = 0;
+}
+
+/* The version beside the title, its release date (the version's hover card) and the mod's id (the title's): "version",
+ * "released" (yyyy-mm-dd) and "id" in the mod's hellforge-mod.json, read once at the start. HellForge reads the fields
+ * it knows and leaves the others ("released" is this mod's own, as is "author", which nothing reads). */
+static void MenuVersion(void)
+{
+    const char* folder = hf->mod_folder(self);
+    if (folder == NULL) return;
+    char path[1024];
+    wchar_t wide[1024];
+    static char text[4096];
+    int missing = 0;
+    snprintf(path, sizeof path, "%s\\hellforge-mod.json", folder);
+    if (!MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, 1024) || !ReadText(wide, text, sizeof text, &missing)) return;
+    JsonText(text, "version", g_version, sizeof g_version);
+    JsonText(text, "released", g_released, sizeof g_released);
+    JsonText(text, "id", g_id, sizeof g_id);
+}
+
+/* What the crown means, for its hover card: as the player is now. */
+static const char* SharedTitle(const MenuView* v)
+{
+    return v->host_on ? "using host configuration" : "shared in co-op";
+}
+static const char* SharedBody(const MenuView* v)
+{
+    return v->host_on ? "this setting uses the host's value while you're in their lobby." :
+           v->hosting ? "this setting applies to everyone in your lobby." :
+                        "when you host, this setting applies to everyone in your lobby.";
 }
 
 static int MenuDraw(void* user, const HfDraw* d, const HfInput* in, float dt)
@@ -4530,73 +4793,193 @@ static int MenuDraw(void* user, const HfDraw* d, const HfInput* in, float dt)
     v = g_view;
     ReleaseSRWLockShared(&g_menu_lock);
     if (m_saved > 0.0f) m_saved -= dt;
-
-    const float width = 960.0f, row_h = 44.0f, left = (d->width - width) * 0.5f, right = left + width;
-    const float top = 40.0f, rows_top = top + 80.0f, group_gap = 40.0f, text_w = width - 72.0f;
-    const float bottom = rows_top + ROW_COUNT * row_h + 3 * group_gap + 250.0f;
     int in_game = g_in_game != 0;
-    d->backdrop(0.6f, 0.4f, 10.0f);
-    d->rect(left, top, right, bottom, HF_RGBA(14, 16, 18, 238), HF_RGBA(70, 70, 70, 255), 1.0f);
-    d->rect(left, top, right, top + 4.0f, MENU_YELLOW, 0, 0.0f);
-    d->text(left + 36.0f, top + 46.0f, "MORE STRATAGEM SLOTS", 34.0f, HF_FACE_TITLE, HF_ALIGN_LEFT, MENU_TEXT);
-    d->text(right - 36.0f, top + 46.0f, "SETTINGS", 22.0f, HF_FACE_TITLE, HF_ALIGN_RIGHT, MENU_DIM);
+    static const char kOldNote[] = "your settings file from before 0.4.0 is still in your hellforge mods folder "
+                                   "(more-stratagem-slots.ini). its settings are copied over these each time the "
+                                   "game starts, so anything you change here reverts when you restart. close the "
+                                   "game and delete that file to keep your changes.";
 
-    /* a key for the row waiting for one: any key but Esc and the menu's own (both close the menu) */
+    /* 575 units wide (460 times the scale), as tall as its rows, in the middle of the screen (1080 units high) */
+    const float width = K(460.0f), pad = K(16.0f), row_h = K(26.0f), head_h = K(26.0f), ctl_w = K(92.0f);
+    const float title_h = K(44.0f);
+    float note_h = 0.0f;
+    if (v.old_file) note_h = MenuWrap(d, 0, 0, width - 2.0f * pad, kOldNote, K(12.0f), HF_FACE_BODY, 0, 0) + K(8.0f);
+    const float height = title_h + 3.0f * head_h + ROW_COUNT * row_h + K(14.0f) + note_h + K(22.0f) + K(12.0f);
+    /* dragged by its title line, and kept on the screen */
+    if (m_dragging && !(in->down & HF_MOUSE_LEFT)) m_dragging = 0;
+    if (m_dragging)
+    {
+        m_move_x = in->x - m_grab_x;
+        m_move_y = in->y - m_grab_y;
+    }
+    float max_x = (d->width - width) * 0.5f, max_y = (d->height - height) * 0.5f;
+    if (max_x < 0.0f) max_x = 0.0f;
+    if (max_y < 0.0f) max_y = 0.0f;
+    m_move_x = m_move_x < -max_x ? -max_x : m_move_x > max_x ? max_x : m_move_x;
+    m_move_y = m_move_y < -max_y ? -max_y : m_move_y > max_y ? max_y : m_move_y;
+    const float left = (d->width - width) * 0.5f + m_move_x, right = left + width;
+    const float top = (d->height - height) * 0.5f + m_move_y;
+    const float bottom = top + height, ctl_x = right - pad - ctl_w;
+    m_box_hit = 0;
+    int hit = 0; /* the mouse is over something of the menu's this frame (a box, a row, a card's place): no drag */
+    d->rect(0.0f, 0.0f, d->width, d->height, HF_RGBA(0, 0, 0, 107), 0, 0.0f); /* the game goes on behind */
+    d->rect(left, top, right, bottom, HF_RGBA(12, 13, 15, 240), HF_RGBA(44, 46, 50, 255), 1.0f);
+
+    /* the title and the version, centred together; the version's hover card has its release date */
+    const char* card_first = NULL; /* the hover card: first line, and its body (NULL: none) */
+    const char* card_body = NULL;
+    int card_light = 0; /* ... its first line in the regular face, dimmed (the version's release date) */
+    char card_text[64];
+    float title_w = d->text_width("more stratagem slots", K(18.0f), HF_FACE_TITLE);
+    float version_w = g_version[0] ? d->text_width(g_version, K(13.0f), HF_FACE_BODY) : 0.0f;
+    float gap = g_version[0] ? K(8.0f) : 0.0f;
+    float tx = (left + right - title_w - gap - version_w) * 0.5f, ty = top + K(25.0f);
+    d->text(tx, ty, "more stratagem slots", K(18.0f), HF_FACE_TITLE, HF_ALIGN_LEFT, MENU_TITLE);
+    if (g_id[0] && !m_dragging && Over(in, tx - K(2.0f), ty - K(11.0f), tx + title_w + K(2.0f), ty + K(11.0f)))
+    {
+        card_first = g_id; /* the title's hover card: the mod's id, as the version's has its date */
+        card_light = 1;
+    }
+    if (g_version[0])
+    {
+        float vx = tx + title_w + gap;
+        d->text(vx, ty + K(1.5f), g_version, K(13.0f), HF_FACE_BODY, HF_ALIGN_LEFT, MENU_FAINT);
+        if (g_released[0] && !m_dragging &&
+            Over(in, vx - K(2.0f), ty - K(9.0f), vx + version_w + K(2.0f), ty + K(9.0f)))
+        {
+            card_first = g_released;
+            card_light = 1;
+        }
+    }
+
+    /* a key for the row waiting for one: any key but Esc (it closes the menu), a mouse button or a modifier alone; the
+     * menu key's row takes the modifiers held with it */
     if (m_capture >= 0)
         for (uint32_t i = 0; i < in->key_count && i < 16; i++)
         {
             uint32_t key = in->keys[i];
-            if (key == VK_ESCAPE || key == g_menu_key || key == 0 || key > 254 || key == VK_LBUTTON ||
-                key == VK_RBUTTON || key == VK_MBUTTON || key == VK_XBUTTON1 || key == VK_XBUTTON2)
+            if (key == VK_ESCAPE || key == 0 || key > 254 || key == VK_LBUTTON || key == VK_RBUTTON ||
+                key == VK_MBUTTON || key == VK_XBUTTON1 || key == VK_XBUTTON2 || IsModifier(key))
                 continue;
-            *(m_capture == ROW_PREV ? &m_draft.key_prev : m_capture == ROW_NEXT ? &m_draft.key_next : &m_draft.menu_key) =
-                key;
+            if (key == VK_ADD) key = VK_OEM_PLUS;
+            if (key == VK_SUBTRACT) key = VK_OEM_MINUS;
+            if (m_capture == ROW_PREV) m_draft.key_prev = key;
+            else if (m_capture == ROW_NEXT) m_draft.key_next = key;
+            else
+            {
+                m_draft.menu_key = key;
+                m_draft.menu_mods = ModsDown();
+            }
             m_capture = -1;
             break;
         }
-    int clicked = (in->pressed & HF_MOUSE_LEFT) != 0, used = 0, tip = -1;
-    float y = rows_top;
+    int clicked = (in->pressed & HF_MOUSE_LEFT) != 0, used = 0;
+    float y = top + title_h;
     for (int row = 0; row < ROW_COUNT; row++)
     {
-        if (row == ROW_SLOTS || row == ROW_PREV || row == ROW_MENU_KEY)
+        if (row == ROW_SLOTS || row == ROW_PREV || row == ROW_MENU_KEY) /* "- loadout ----------" */
         {
-            d->text(left + 36.0f, y + 18.0f, row == ROW_SLOTS ? "LOADOUT" : row == ROW_PREV ? "PAGES IN A MISSION" : "MENU",
-                    20.0f, HF_FACE_TITLE, HF_ALIGN_LEFT, MENU_YELLOW);
-            y += group_gap;
+            const char* group = row == ROW_SLOTS ? "loadout" : row == ROW_PREV ? "paging" : "menu";
+            float hy = y + head_h * 0.5f + K(2.0f), gx = left + pad + K(18.0f);
+            d->rect(left + pad, hy, left + pad + K(10.0f), hy + K(1.0f), HF_RGBA(90, 93, 98, 255), 0, 0.0f);
+            float gw = d->text(gx, hy, group, K(13.0f), HF_FACE_TITLE, HF_ALIGN_LEFT, MENU_DIM);
+            d->rect(gx + gw + K(8.0f), hy, right - pad, hy + K(1.0f), MENU_LINE, 0, 0.0f);
+            y += head_h;
         }
-        int host = v.host_on && (row == ROW_SLOTS || row == ROW_LOCK); /* the host's while joined */
-        float y0 = y, y1 = y + row_h - 8.0f, cy = (y0 + y1) * 0.5f;
-        if (Over(in, left, y0, right, y + row_h)) tip = row;
-        d->text(left + 36.0f, cy, kRows[row].label, 22.0f, HF_FACE_BODY, HF_ALIGN_LEFT, host ? MENU_DIM : MENU_TEXT);
-        if (host) d->text(right - 330.0f, cy, "HOST'S", 18.0f, HF_FACE_TITLE, HF_ALIGN_RIGHT, MENU_DIM);
-        else if (row == ROW_MENU_KEY && m_draft.menu_key != g_menu_key)
-            d->text(right - 330.0f, cy, "AFTER A RESTART", 18.0f, HF_FACE_TITLE, HF_ALIGN_RIGHT, MENU_DIM);
-        float c1 = right - 36.0f, c0 = c1 - 280.0f;
-        char text[40];
+        int host = v.host_on && RowShared(row); /* the host's while joined */
+        float y0 = y, y1 = y + row_h, cy = y + row_h * 0.5f, by0 = cy - K(10.0f), by1 = cy + K(10.0f);
+        int on_row = !m_dragging && Over(in, left, y0, right, y1);
+        if (on_row) hit = 1; /* a row is never a place to drag from */
+        float name_x1 = ctl_x - K(6.0f); /* the card: the row up to its control (a gap short of it) */
+        int on_name = on_row && in->x < name_x1;
+        if (on_name) d->rect(left + 1.0f, y0, name_x1, y1, HF_RGBA(29, 31, 35, 255), 0, 0.0f);
+        char name[48];
+        wsprintfA(name, RowChanged(&m_draft, &v.own, row) ? "%s *" : "%s", kRows[row].label); /* not applied yet */
+        float label = d->text(left + K(26.0f), cy, name, K(15.0f), HF_FACE_BODY, HF_ALIGN_LEFT,
+                              host ? HF_RGBA(143, 146, 150, 255) : MENU_TEXT);
+        int on_crown = 0;
+        if (RowShared(row))
+        {
+            float mx = left + K(26.0f) + label + K(14.0f);
+            SharedMark(d, mx, cy, host ? MENU_GOLD : MENU_FAINT);
+            on_crown = on_row && Over(in, mx - K(10.0f), cy - K(9.0f), mx + K(10.0f), cy + K(9.0f));
+        }
+        if (on_crown)
+        {
+            card_first = SharedTitle(&v);
+            card_body = SharedBody(&v);
+        }
+        else if (on_name)
+        {
+            lstrcpyA(card_text, "default ");
+            RowDefault(row, card_text + 8, (int)sizeof card_text - 8);
+            card_first = card_text;
+            card_body = kRows[row].tip;
+        }
+        if (in_game && RowWaits(row) && !host)
+            d->text(ctl_x - K(8.0f), cy, "applied after the mission", K(11.0f), HF_FACE_BODY, HF_ALIGN_RIGHT,
+                    MENU_FAINT);
+        char text[48];
         if (kRows[row].kind == KIND_STEP)
         {
             uint32_t* value = row == ROW_SLOTS ? &m_draft.slots : &m_draft.collapse_rows;
             uint32_t lo = row == ROW_SLOTS ? GAME_SLOTS : 2, hi = row == ROW_SLOTS ? MAX_SLOTS : MAX_SLOTS / PER_ROW;
             uint32_t shown = host ? v.host_slots : *value;
-            if (MenuButton(d, in, c0, y0, c0 + 60.0f, y1, "-", !host && *value > lo, 0)) { (*value)--; used = 1; }
-            if (MenuButton(d, in, c1 - 60.0f, y0, c1, y1, "+", !host && *value < hi, 0)) { (*value)++; used = 1; }
-            d->rect(c0 + 66.0f, y0, c1 - 66.0f, y1, HF_RGBA(24, 24, 24, 255), HF_RGBA(60, 60, 60, 255), 1.0f);
+            /* the mouse wheel over the row: up adds one, as on the loadout card's control */
+            if (on_row && !host && in->wheel != 0.0f)
+            {
+                m_wheel += in->wheel;
+                for (; m_wheel >= 1.0f; m_wheel -= 1.0f) if (*value < hi) (*value)++;
+                for (; m_wheel <= -1.0f; m_wheel += 1.0f) if (*value > lo) (*value)--;
+            }
+            if (MenuBox(d, in, ctl_x, by0, ctl_x + K(22.0f), by1, "-", !host && *value > lo ? 0 : 4))
+            {
+                (*value)--;
+                used = 1;
+            }
+            if (MenuBox(d, in, ctl_x + K(70.0f), by0, ctl_x + ctl_w, by1, "+", !host && *value < hi ? 0 : 4))
+            {
+                (*value)++;
+                used = 1;
+            }
+            float nx0 = ctl_x + K(25.0f), nx1 = ctl_x + K(67.0f);
+            int hot = !host && Over(in, nx0, by0, nx1, by1); /* the number's box: an outline like a button's */
+            d->rect(nx0, by0, nx1, by1, HF_RGBA(22, 23, 26, 255), hot ? MENU_HOT_LINE : HF_RGBA(68, 71, 76, 255), 1.0f);
             wsprintfA(text, "%u", shown);
-            d->text((c0 + c1) * 0.5f, cy, text, 22.0f, HF_FACE_TITLE, HF_ALIGN_CENTRE, host ? MENU_DIM : MENU_TEXT);
+            d->text((nx0 + nx1) * 0.5f, cy, text, K(13.0f), HF_FACE_TITLE, HF_ALIGN_CENTRE,
+                    host ? HF_RGBA(108, 111, 116, 255) : HF_RGBA(214, 214, 214, 255));
         }
         else if (kRows[row].kind == KIND_TOGGLE)
         {
             uint8_t* flag = RowFlag(&m_draft, row);
             int on = host ? v.host_lock : *flag;
-            if (MenuButton(d, in, c0, y0, (c0 + c1) * 0.5f - 3.0f, y1, "OFF", !host, !on) && on) { *flag = 0; used = 1; }
-            if (MenuButton(d, in, (c0 + c1) * 0.5f + 3.0f, y0, c1, y1, "ON", !host, on) && !on) { *flag = 1; used = 1; }
+            int chosen = host ? 3 : 1, other = host ? 4 : 2;
+            if (MenuBox(d, in, ctl_x, by0, ctl_x + K(44.5f), by1, "off", on ? other : chosen) && on)
+            {
+                *flag = 0;
+                used = 1;
+            }
+            if (MenuBox(d, in, ctl_x + K(47.5f), by0, ctl_x + ctl_w, by1, "on", on ? chosen : other) && !on)
+            {
+                *flag = 1;
+                used = 1;
+            }
         }
         else
         {
-            uint32_t key = row == ROW_PREV ? m_draft.key_prev : row == ROW_NEXT ? m_draft.key_next : m_draft.menu_key;
-            if (m_capture == row) lstrcpyA(text, "PRESS A KEY");
-            else KeyName(key, text, sizeof text);
-            if (MenuButton(d, in, c0, y0, c1, y1, text, 1, m_capture == row))
+            if (m_capture == row && row == ROW_MENU_KEY)
+            {
+                /* the modifiers held so far, as they are pressed: "ctrl + ..." */
+                uint32_t mods = ModsDown();
+                if (mods == 0) lstrcpyA(text, "press a key");
+                else
+                    wsprintfA(text, "%s%s%s...", (mods & KEYMOD_CTRL) ? "ctrl + " : "",
+                              (mods & KEYMOD_SHIFT) ? "shift + " : "", (mods & KEYMOD_ALT) ? "alt + " : "");
+            }
+            else if (m_capture == row) lstrcpyA(text, "press a key");
+            else if (row == ROW_MENU_KEY) ComboName(m_draft.menu_key, m_draft.menu_mods, text, sizeof text);
+            else KeyName(row == ROW_PREV ? m_draft.key_prev : m_draft.key_next, text, sizeof text);
+            if (MenuBox(d, in, ctl_x, by0, ctl_x + ctl_w, by1, text, m_capture == row ? 5 : 0))
             {
                 m_capture = m_capture == row ? -1 : row;
                 used = 1;
@@ -4605,27 +4988,27 @@ static int MenuDraw(void* user, const HfDraw* d, const HfInput* in, float dt)
         y += row_h;
     }
     if (clicked && !used) m_capture = -1; /* a click elsewhere: no key after all */
+    InterlockedExchange(&g_menu_capturing, m_capture >= 0);
 
-    /* what the hovered row does (two lines' room), then what the player should know */
-    float note_y = y + 22.0f;
-    if (tip >= 0) MenuWrap(d, left + 36.0f, note_y, text_w, kRows[tip].tip, 18.0f, MENU_DIM);
-    note_y += 2.0f * 18.0f * 1.35f + 12.0f;
-    if (v.host_on)
-        note_y = MenuWrap(d, left + 36.0f, note_y, text_w, "You joined a host, so their stratagem slots and page lock "
-                          "apply while you play together.", 18.0f, MENU_TEXT);
-    else if (v.hosting)
-        note_y = MenuWrap(d, left + 36.0f, note_y, text_w, "You are hosting. Your stratagem slots and page lock apply to "
-                          "everyone in your lobby.", 18.0f, MENU_TEXT);
+    /* the old file's note, then the legend (its card says what the crown means) and the buttons */
+    y += K(14.0f);
     if (v.old_file)
-        MenuWrap(d, left + 36.0f, note_y, text_w, "more-stratagem-slots.ini in your HellForge mods folder replaces these "
-                 "settings each time the game starts. Delete that file to keep what you change here.", 18.0f, MENU_NOTE);
-
+        y = MenuWrap(d, left + pad, y, width - 2.0f * pad, kOldNote, K(12.0f), HF_FACE_BODY, MENU_NOTE, 1) + K(8.0f);
+    float fy0 = y, fy1 = y + K(22.0f), fcy = y + K(11.0f);
+    SharedMark(d, left + pad + K(7.0f), fcy, v.host_on ? MENU_GOLD : MENU_FAINT);
+    float legend_w = d->text(left + pad + K(18.0f), fcy, SharedTitle(&v), K(12.0f), HF_FACE_BODY, HF_ALIGN_LEFT,
+                             v.host_on ? HF_RGBA(185, 164, 99, 255) : MENU_DIM);
+    if (!m_dragging && Over(in, left + pad, fy0, left + pad + K(18.0f) + legend_w, fy1))
+    {
+        card_first = SharedTitle(&v);
+        card_body = SharedBody(&v);
+    }
     int changed = memcmp(&m_draft, &v.own, sizeof m_draft) != 0;
-    float by1 = bottom - 28.0f, by0 = by1 - 48.0f;
-    if (MenuButton(d, in, right - 36.0f - 180.0f, by0, right - 36.0f, by1, "CLOSE", 1, 0))
-        hf->screen_show(self, g_menu_id, 0);
-    if (MenuButton(d, in, right - 36.0f - 380.0f, by0, right - 36.0f - 200.0f, by1, "APPLY",
-                   changed && !v.apply_pending && !in_game, 0))
+    float cx1 = right - pad, cx0 = cx1 - K(54.0f), ax1 = cx0 - K(6.0f), ax0 = ax1 - K(58.0f); /* close, apply */
+    float dx1 = ax0 - K(6.0f), dx0 = dx1 - K(70.0f);                                          /* defaults */
+    if (MenuBox(d, in, cx0, fy0, cx1, fy1, "close", 2)) hf->screen_show(self, g_menu_id, 0);
+    if (MenuBox(d, in, ax0, fy0, ax1, fy1, m_saved > 0.0f ? "saved" : "apply",
+                changed && !v.apply_pending ? 1 : 4))
     {
         AcquireSRWLockExclusive(&g_menu_lock);
         g_apply = m_draft;
@@ -4633,24 +5016,31 @@ static int MenuDraw(void* user, const HfDraw* d, const HfInput* in, float dt)
         ReleaseSRWLockExclusive(&g_menu_lock);
         m_saved = 2.0f;
     }
-    if (MenuButton(d, in, left + 36.0f, by0, left + 36.0f + 180.0f, by1, "DEFAULTS",
-                   memcmp(&m_draft, &kDefaults, sizeof m_draft) != 0, 0))
+    if (MenuBox(d, in, dx0, fy0, dx1, fy1, "defaults", memcmp(&m_draft, &kDefaults, sizeof m_draft) != 0 ? 2 : 4))
         m_draft = kDefaults;
-    if (m_saved > 0.0f)
-        d->text(right - 36.0f - 400.0f, (by0 + by1) * 0.5f, "SAVED", 20.0f, HF_FACE_TITLE, HF_ALIGN_RIGHT, MENU_YELLOW);
-    else if (in_game) /* (no setting changes during a mission or its loading) */
-        d->text(right - 36.0f - 400.0f, (by0 + by1) * 0.5f, "APPLY IS OFF DURING A MISSION", 18.0f, HF_FACE_TITLE,
-                HF_ALIGN_RIGHT, MENU_NOTE);
-    else if (changed)
-        d->text(right - 36.0f - 400.0f, (by0 + by1) * 0.5f, "NOT APPLIED", 18.0f, HF_FACE_TITLE, HF_ALIGN_RIGHT,
-                MENU_DIM);
+
+    /* a press on the menu where nothing takes it (the title line with the title and the version, the headers, the gaps,
+     * the legend and the footer's middle) drags it: their hover cards take no click. Only the rows (crowns included)
+     * and the boxes keep it. Known only now, with everything drawn */
+    if (!m_dragging && (in->pressed & HF_MOUSE_LEFT) && Over(in, left, top, right, bottom) && !hit && !m_box_hit)
+    {
+        m_dragging = 1;
+        m_grab_x = in->x - m_move_x;
+        m_grab_y = in->y - m_move_y;
+    }
+    if (card_first != NULL) HoverCard(d, in, card_first, card_body, card_light); /* last: over everything */
     return 1;
 }
 
 static void MenuOpened(void* user, int open)
 {
     (void)user;
-    if (!open) return;
+    InterlockedExchange(&g_menu_open, open);
+    if (!open)
+    {
+        InterlockedExchange(&g_menu_capturing, 0);
+        return;
+    }
     AcquireSRWLockShared(&g_menu_lock);
     m_draft = g_view.own;
     ReleaseSRWLockShared(&g_menu_lock);
@@ -4665,20 +5055,13 @@ static void AddMenu(const HfApi* api, HfMod* mod)
         api->log(mod, "no settings menu (HellForge without screens over the game): the settings file still works");
         return;
     }
-    /* (static: the docs say only its name is copied) */
-    static HfScreen screen = { sizeof(HfScreen), "More Stratagem Slots settings", VK_F10, HF_SCREEN_MODAL, NULL,
-                               MenuDraw, MenuOpened, NULL };
-    screen.key = g_own.menu_key;
+    MenuVersion();
+    /* no key of its own: MenuKeyTick opens and closes it (static: the docs say only its name is copied) */
+    static const HfScreen screen = { sizeof(HfScreen), "More Stratagem Slots settings", 0, HF_SCREEN_MODAL, NULL,
+                                     MenuDraw, MenuOpened, NULL };
     g_menu_id = api->add_screen(mod, &screen);
-    if (g_menu_id == 0 && screen.key != VK_F10) /* another screen has that key, say */
-    {
-        api->log(mod, "the settings menu's key 0x%02X was refused (modloader.log says why); trying F10", screen.key);
-        screen.key = VK_F10;
-        g_menu_id = api->add_screen(mod, &screen);
-    }
-    g_menu_key = screen.key;
-    char name[40];
-    KeyName(g_menu_key, name, sizeof name);
+    char name[48];
+    ComboName(g_own.menu_key, g_own.menu_mods, name, sizeof name);
     if (g_menu_id == 0) api->log(mod, "no settings menu (the screen was refused; modloader.log says why)");
     else api->log(mod, "settings menu: %s opens and closes it", name);
 }
