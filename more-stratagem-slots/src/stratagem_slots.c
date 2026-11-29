@@ -196,8 +196,8 @@ static const struct { uint32_t rva; const char* pattern; const char* name; } kLo
 };
 #define LOADOUT_CODE_COUNT (sizeof kLoadoutCode / sizeof kLoadoutCode[0])
 
-/* The card's commit and send: without it a card's record is not cut to a lower count (or given back the picks kept
- * past it) until the player picks a stratagem. */
+/* The card's commit and send: without it a card's record is not cut to a lower count until the player picks a
+ * stratagem. */
 static const char kCommitBroadcastCode[] = "40 55 53 57 41 56 48 8D AC 24 08 F3 FF FF 48 81 EC F8 0D 00 00 48 8B 05 ?? ?? ?? ?? "
                                            "48 33 C4";
 
@@ -295,6 +295,7 @@ static const char kBallEndedCode[] = "41 56 48 83 EC 50 3B 15 ?? ?? ?? ?? 4D 8B 
 #define CARD_MODE 112664u           /* 0: the loadout panel (1: another view) */
 #define LEA_DISPLACEMENT 3u         /* a lea's 32-bit displacement after its REX, opcode and ModRM bytes */
 #define PICKER_STRATAGEMS 10u
+#define PICKER_BOOSTERS 5u          /* the picker's close (0x146F3B0) sets the mode back to 0 */
 #define MODE_MOUSE 924372u
 #define MODE_VIRTUAL_CURSOR 924373u
 #define CURSOR 1520u
@@ -341,6 +342,21 @@ static const char kBallEndedCode[] = "41 56 48 83 EC 50 3B 15 ?? ?? ?? ?? 4D 8B 
 #define STRIP_SIDE_GAP 6.0f      /* a slot's 16 px in 80, for the strip's 30 */
 #define STRIP_STEP 35.0f         /* how far the strip moves the rows up: its height and the 5 px between two slots */
 #define FOLD_SECONDS 0.15f       /* how long the rows take to open and to close (collapse_animate) */
+#define STRIP_DROP 20.0f         /* how far the strip slides down as it goes out of use */
+/* The count control (see "the count control"): a bar as wide as the strip, under it, of three outlined boxes 5 apart
+ * (as slots are): "-", the count, "+". Each box: a box node, a filled rectangle, a text and a frame. */
+#define CTL_BTN 50.0f            /* the - and + boxes' width */
+#define CTL_STEP 35.0f           /* how far it moves the strip and the rows up */
+#define CTL_PART_FILL 272u
+#define CTL_PART_TEXT (CTL_PART_FILL + 280u)
+#define CTL_PART_FRAME (CTL_PART_TEXT + TEXT_NODE_SIZE)
+#define CTL_PART_BYTES (CTL_PART_FRAME + FRAME_BYTES)
+#define CTL_PART(i) (272u + (uint32_t)(i) * CTL_PART_BYTES) /* after the bar's own box */
+#define CTL_BYTES CTL_PART(3)
+#define CTL_MINUS_PART 0
+#define CTL_COUNT_PART 1
+#define CTL_PLUS_PART 2
+#define CTL_EDIT_MS 1500u        /* typing: the number goes in this long after its last digit (or at its second) */
 #define LAYER_CARD_FILL 12u
 #define LAYER_CARD_TEXT 14u
 #define LAYER_CARD_FRAME 15u
@@ -443,8 +459,8 @@ typedef void (*BallEndedFn)(uint64_t unused, uint32_t player, uint32_t* ball);
 typedef struct
 {
     uint8_t* panel;
-    uint8_t* widgets; /* MAX_EXTRA widgets of WIDGET_SIZE, of which the first `extra` are in use */
-    uint32_t extra;   /* the extra slots the panel was built with (the count then, which may change after) */
+    uint8_t* widgets; /* MAX_EXTRA widgets of WIDGET_SIZE, all built; the first `extra` show */
+    uint32_t extra;   /* the extra slots it shows: the count in force (Recount follows it while the card is up) */
     uint32_t rows;    /* ... and their rows under the game's four */
     uint32_t build_extra; /* the count when BuildPanel last built it (0: the card stays the game's until its next build) */
     int built;        /* initialised and linked under the panel since its last build */
@@ -453,7 +469,19 @@ typedef struct
     int hover;        /* the extra slot under the mouse, or -1 */
     int pick_row;     /* PlaceSlots: the row the picker shows, or -1 */
     uint8_t* strip;   /* the fold strip's nodes (STRIP_BYTES, after the MAX_EXTRA widgets) */
-    int strip_ok;     /* ... made and linked under the panel since its last build */
+    int strip_built;  /* ... made and linked under the panel since its last build */
+    int strip_ok;     /* ... and in use: the card has collapse_rows rows or more (StripWanted) */
+    float strip_pos;  /* how far the strip is in, 0 to 1 (before easing): it slides down and fades when out of use */
+    LONGLONG strip_tick; /* ... and its last step; 0 while it is not moving */
+    uint8_t* ctl;     /* the count control's nodes (CTL_BYTES, after the strip) */
+    int ctl_ok;       /* ... made and linked */
+    int ctl_shown;    /* ... shown at the last layout (CtlShown then) */
+    int ctl_hover;    /* the cursor is over its - (CTL_MINUS_PART), count or + part, or -1 */
+    int ctl_looks[3]; /* CtlDraw: each part's colours now, or -1 */
+    int synced;       /* SyncState ran since its build (the first one puts the strip in place at once) */
+    int folded;       /* its rows under the game's four are hidden (its strip folds them): from its build, and when its
+                       * strip comes back into use */
+    int click_was;    /* another player's card: the left button was down at its last hover (its strip's click) */
     int strip_focus;  /* the strip has the focus (and no extra slot has) */
     int strip_hover;  /* the cursor is over the strip */
     uint32_t strip_column; /* the column the focus came down to the strip from, and goes back up to */
@@ -472,7 +500,6 @@ static uint32_t g_fold_rows = 2;  /* collapse_rows: ... those of this many rows 
 static int g_fold_animate = 1;    /* collapse_animate: the rows open and close over FOLD_SECONDS, not at once */
 static int g_fold_on;             /* the strip's code matched (a card gets a strip by the settings at its build) */
 static int g_frame_on;            /* ... and its outline's */
-static int g_folded = 1;          /* the rows under the game's four are hidden: on every card, from each screen's build */
 
 static RefreshFn g_refresh;
 static BuildPanelFn g_build_panel;
@@ -489,9 +516,6 @@ static CommitBroadcastFn commit_broadcast; /* NULL: its code did not match */
 static int g_loadout_code;        /* the loadout screen's code matched: the count can go above 4 */
 static int g_loadout_hooked;      /* ... and its hooks are in */
 static int g_late_hooks;          /* they went in after the first loadout screen may have been built */
-static uint32_t g_kept[MAX_EXTRA]; /* the local player's picks past a lower count, by their place after the first four
-                                   * (0: none), kept for when the count goes up again; saved in the settings file */
-static int g_kept_dirty;          /* g_kept changed: the settings file is written again */
 static HoverFn g_hover;
 static NavFn g_nav;
 static SetFocusFn g_set_focus;
@@ -594,8 +618,8 @@ static Panel* AddPanel(uint8_t* panel)
 {
     Panel* p = FindPanel(panel);
     if (p != NULL) return p;
-    uint8_t* widgets = VirtualAlloc(NULL, (size_t)MAX_EXTRA * WIDGET_SIZE + STRIP_BYTES, MEM_COMMIT | MEM_RESERVE,
-                                    PAGE_READWRITE);
+    uint8_t* widgets = VirtualAlloc(NULL, (size_t)MAX_EXTRA * WIDGET_SIZE + STRIP_BYTES + CTL_BYTES,
+                                    MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (widgets == NULL)
     {
         LOG_ONCE(LOG_BUILD, "could not allocate the extra slot widgets (error %lu)", GetLastError());
@@ -611,11 +635,16 @@ static Panel* AddPanel(uint8_t* panel)
     p->panel = panel;
     p->widgets = widgets;
     p->strip = widgets + (size_t)MAX_EXTRA * WIDGET_SIZE;
+    p->ctl = p->strip + STRIP_BYTES;
     p->extra = p->rows = p->build_extra = 0;
     p->built = 0;
     p->failed = 0;
     p->focus = p->hover = p->pick_row = -1;
-    p->strip_ok = p->strip_focus = p->strip_hover = 0;
+    p->strip_built = p->strip_ok = p->strip_focus = p->strip_hover = 0;
+    p->strip_pos = 0.0f;
+    p->strip_tick = 0;
+    p->ctl_ok = p->ctl_shown = p->synced = 0;
+    p->ctl_hover = -1;
     p->strip_column = 0;
     p->strip_look = -1;
     p->fold_pos = 1.0f;
@@ -646,14 +675,37 @@ static Panel* AddPanel(uint8_t* panel)
 static void LabelText(uint8_t* node, const char* text);
 static void SyncFold(Panel* p);
 static int Locked(const uint8_t* widget);
+static int LocalRecord(const uint8_t* loadout);
+static uint8_t* g_commit_card; /* the local card to commit again at its next hover (see "the count's changes on the
+                               * local card") */
+static void UnfocusExtra(Panel* p);
+static void CtlEditEnd(int keep);
+static int GameFocused(void);
+static void ToggleFold(Panel* p);
 
-static int Folded(const Panel* p) { return p->strip_ok && g_folded; }
+static int Folded(const Panel* p) { return p->strip_ok && p->folded; }
+
+static float Smooth(float t) { return t * t * (3.0f - 2.0f * t); }
 
 /* How much of the rows under the game's four shows, 0 to 1: fold_pos eased at both ends (smoothstep, as the game
- * eases the card's own change of size). A panel without a strip shows them all. */
+ * eases the card's own change of size). A panel without a strip in use shows them all. */
 static float FoldOpen(const Panel* p)
 {
-    return p->strip_ok ? p->fold_pos * p->fold_pos * (3.0f - 2.0f * p->fold_pos) : 1.0f;
+    return p->strip_ok ? Smooth(p->fold_pos) : 1.0f;
+}
+
+/* How far the strip is in, 0 to 1, eased. */
+static float StripIn(const Panel* p) { return p->strip_built ? Smooth(p->strip_pos) : 0.0f; }
+
+/* The strip is in use with collapse_rows rows or more, and collapse on: on every card, each folding its own. */
+static int StripWanted(const Panel* p) { return p->strip_built && g_fold_set && p->rows + 1 >= g_fold_rows; }
+
+/* The control shows on the local player's card, outside the picker, and not while joined (the host's count is
+ * everyone's: only the host or a player on their own changes it). */
+static int CountHidden(void);       /* see "settings in force" */
+static int CtlShown(const Panel* p)
+{
+    return p->ctl_ok && p->panel[PANEL_EXPANDED] && p->pick_row < 0 && !CountHidden();
 }
 
 /* The strip's text and colours. The frame's are a slot widget's own, plain, hovered and focused, and so is how thick
@@ -688,9 +740,9 @@ static void StripDraw(Panel* p)
  * more. */
 static void BuildStrip(Panel* p, uint64_t want, const char* how)
 {
-    p->strip_ok = p->strip_focus = p->strip_hover = 0;
+    p->strip_built = p->strip_ok = p->strip_focus = p->strip_hover = 0;
     p->strip_look = -1;
-    if (!g_fold_on || !g_fold_set || p->rows + 1 < g_fold_rows) return;
+    if (!g_fold_on || !g_fold_set) return;
     uint8_t *box = p->strip, *fill = box + STRIP_FILL, *text = box + STRIP_TEXT, *frame = box + STRIP_FRAME;
     memset(box, 0, STRIP_BYTES);
     node_init(box, NODE_KIND_BOX);
@@ -732,9 +784,247 @@ static void BuildStrip(Panel* p, uint64_t want, const char* how)
     node_set_layer(text, LAYER_CARD_TEXT);
     node_add_child(box, text, 0);
     node_add_child(p->panel, box, 0); /* placed by PlaceSlots */
-    p->strip_ok = 1;
+    p->strip_built = 1;
+    p->strip_ok = StripWanted(p);
+    p->strip_pos = p->strip_ok ? 1.0f : 0.0f;
+    p->strip_tick = 0;
     StripDraw(p);
-    LOG_ONCE(LOG_FOLD, "panel %p (%s): fold strip linked, %s", (void*)p->panel, how, g_folded ? "folded" : "unfolded");
+    LOG_ONCE(LOG_FOLD, "panel %p (%s): fold strip linked, %s%s", (void*)p->panel, how,
+             p->folded ? "folded" : "unfolded",
+             p->strip_ok ? "" : " (not in use at this count)");
+}
+
+/* ---- the count control (prototype) ------------------------------------------------------------------------------- */
+
+/* A bar under the strip on the local player's card: "-", the count, "+". A click on - or +, the mouse wheel over the
+ * bar, or a number typed after a click on the count changes the player's own slots, as the settings menu does (saved,
+ * then in force), and every card follows at once (Recount). Off (grey) during a mission and at 4 or 20; not there
+ * while joined. The mouse only (and the keyboard for typing). Made like the strip: boxes, filled rectangles, texts and
+ * frames of the game's own, linked under the panel. */
+static int CountLocked(void);       /* see "settings in force" */
+static int SetCount(uint32_t slots);
+static uint32_t OwnSlots(void);
+static volatile LONG64 g_ctl_wheel_until; /* GetTickCount64: the mouse hook takes the wheel for the bar until then */
+static volatile LONG g_ctl_wheel_steps;   /* + up, - down */
+static volatile LONG g_ctl_editing; /* the count is being typed (the local card's): the keyboard hook takes every key */
+static volatile LONG64 g_ctl_edit_seen; /* GetTickCount64 of the last update that saw it (the hook lets go 250 ms on) */
+static char g_ctl_typed[4];         /* ... what was typed so far */
+static volatile LONG g_ctl_clicked;  /* the mouse hook saw a left click (a click elsewhere ends the typing) */
+static int g_keyboard_ok;            /* the keyboard hook is in (typing needs it) */
+/* Keys the keyboard hook took while typing, for the game thread (a ring of 16, the hook's thread writes) */
+static SRWLOCK g_typed_lock = SRWLOCK_INIT;
+static uint32_t g_typed_keys[16], g_typed_head, g_typed_tail;
+
+/* Each part's look: 0 plain, 1 hovered, 2 being typed into (yellow), 3 off (grey). As the strip's: the frame thicker
+ * and white or yellow when hovered or typed into. */
+static void CtlPartDraw(Panel* p, int part, int look)
+{
+    if (look == p->ctl_looks[part]) return;
+    p->ctl_looks[part] = look;
+    static const float kText[4][3] = { { 0.694f, 0.694f, 0.694f }, { 1.0f, 1.0f, 1.0f }, { 1.0f, 0.914f, 0.0f },
+                                       { 0.35f, 0.35f, 0.35f } };
+    static const float kFill[4][3] = { { 0.141f, 0.141f, 0.141f }, { 0.2f, 0.2f, 0.2f }, { 0.2f, 0.2f, 0.2f },
+                                       { 0.141f, 0.141f, 0.141f } };
+    static const float kFrame[4][3] = { { 0.4f, 0.4f, 0.4f }, { 1.0f, 1.0f, 1.0f }, { 1.0f, 0.914f, 0.0f },
+                                        { 0.25f, 0.25f, 0.25f } };
+    uint8_t* base = p->ctl + CTL_PART(part);
+    node_set_color(base + CTL_PART_TEXT, kText[look]);
+    node_set_color(base + CTL_PART_FILL, kFill[look]);
+    if (g_frame_on)
+    {
+        uint8_t* frame = base + CTL_PART_FRAME;
+        float thick = look == 1 || look == 2 ? 3.0f : 2.0f;
+        node_set_color(frame, kFrame[look]);
+        memcpy(frame + FRAME_THICKNESS, &thick, 4);
+        frame_layout(frame);
+    }
+}
+
+static void CtlDraw(Panel* p)
+{
+    if (!p->ctl_ok) return;
+    char text[8];
+    if (g_ctl_editing) wsprintfA(text, "%s_", g_ctl_typed);
+    else wsprintfA(text, "%u", g_slots);
+    LabelText(p->ctl + CTL_PART(CTL_COUNT_PART) + CTL_PART_TEXT, text); /* (only when it changed) */
+    int locked = CountLocked();
+    int minus_on = !locked && g_slots > GAME_SLOTS, plus_on = !locked && g_slots < MAX_SLOTS;
+    CtlPartDraw(p, CTL_MINUS_PART, !minus_on ? 3 : p->ctl_hover == CTL_MINUS_PART ? 1 : 0);
+    CtlPartDraw(p, CTL_PLUS_PART, !plus_on ? 3 : p->ctl_hover == CTL_PLUS_PART ? 1 : 0);
+    CtlPartDraw(p, CTL_COUNT_PART, locked ? 3 : g_ctl_editing ? 2 : p->ctl_hover == CTL_COUNT_PART ? 1 : 0);
+}
+
+/* One part: a box at x in the bar, a filled rectangle 5 inside it, a text in its middle and a frame round it. */
+static int CtlPart(uint8_t* bar, int part, float x, float width, uint64_t want)
+{
+    uint8_t *box = bar + CTL_PART(part), *fill = box + CTL_PART_FILL, *text = box + CTL_PART_TEXT,
+            *frame = box + CTL_PART_FRAME;
+    node_init(box, NODE_KIND_BOX);
+    node_init(fill, NODE_KIND_FILL);
+    Put32(fill + FILL_IMAGE, 0xFFFFFFFFu);
+    text_init(text);
+    if (g_frame_on) frame_init(frame, LAYER_CARD_FRAME);
+    if (Get64(box + NODE_CONTEXT) != want || Get64(fill + NODE_CONTEXT) != want || Get64(text + NODE_CONTEXT) != want ||
+        (g_frame_on && Get64(frame + NODE_CONTEXT) != want))
+        return 0;
+    node_set_size(box, Vec2(width, STRIP_HEIGHT));
+    node_set_pivot(box, 0);
+    node_set_anchor(box, 0);
+    node_set_position(box, Vec2(x, 0.0f));
+    node_set_size(fill, Vec2(width - 2.0f * SLOT_INSET, STRIP_FILL_HEIGHT));
+    node_set_position(fill, Vec2(SLOT_INSET, SLOT_INSET));
+    node_set_alpha(fill, 1.0f);
+    node_set_layer(fill, LAYER_CARD_FILL);
+    node_add_child(box, fill, 0);
+    if (g_frame_on)
+    {
+        float thick = 2.0f, gap = STRIP_SIDE_GAP;
+        memcpy(frame + FRAME_THICKNESS, &thick, 4);
+        memcpy(frame + FRAME_SIDE_GAP, &gap, 4);
+        node_set_size(frame, Vec2(width, STRIP_HEIGHT));
+        node_set_alpha(frame, 1.0f);
+        node_add_child(box, frame, 0);
+        frame_layout(frame);
+    }
+    text_font(text, TEXT_STYLE_ROW, 1, 1, 1.0f, 0);
+    node_set_pivot(text, Vec2(0.5f, 0.5f));
+    node_set_anchor(text, Vec2(0.5f, 0.5f));
+    node_set_alpha(text, 1.0f);
+    node_set_layer(text, LAYER_CARD_TEXT);
+    node_add_child(box, text, 0);
+    node_add_child(bar, box, 0);
+    return 1;
+}
+
+static void BuildCtl(Panel* p, uint64_t want, const char* how)
+{
+    p->ctl_ok = p->ctl_shown = 0;
+    p->ctl_hover = -1;
+    p->ctl_looks[0] = p->ctl_looks[1] = p->ctl_looks[2] = -1;
+    if (!g_fold_on) return; /* (the strip's code: boxes, rectangles and text) */
+    uint8_t* bar = p->ctl;
+    memset(bar, 0, CTL_BYTES);
+    node_init(bar, NODE_KIND_BOX);
+    const float gap = SLOT_PITCH - 80.0f; /* 5, as between two slots */
+    if (Get64(bar + NODE_CONTEXT) != want || !CtlPart(bar, CTL_MINUS_PART, 0.0f, CTL_BTN, want) ||
+        !CtlPart(bar, CTL_COUNT_PART, CTL_BTN + gap, STRIP_WIDTH - 2.0f * (CTL_BTN + gap), want) ||
+        !CtlPart(bar, CTL_PLUS_PART, STRIP_WIDTH - CTL_BTN, CTL_BTN, want))
+    {
+        LOG_ONCE(LOG_BUILD, "panel %p (%s): the count control got another UI context; none", (void*)p->panel, how);
+        return;
+    }
+    node_set_size(bar, Vec2(STRIP_WIDTH, STRIP_HEIGHT));
+    node_set_pivot(bar, 0);
+    node_set_anchor(bar, 0);
+    node_add_child(p->panel, bar, 0); /* placed by PlaceSlots */
+    LabelText(bar + CTL_PART(CTL_MINUS_PART) + CTL_PART_TEXT, "-"); /* (texts once linked, as the strip's) */
+    LabelText(bar + CTL_PART(CTL_PLUS_PART) + CTL_PART_TEXT, "+");
+    p->ctl_ok = 1;
+    CtlDraw(p);
+}
+
+/* Typing the count: a click on it, then digits (top row or numpad) and Backspace; Enter or a click elsewhere puts the
+ * number in, Esc drops it. While typing, the keyboard hook (on the wheel's thread) takes every key before the game sees
+ * it (Windows keys and Alt+Tab aside), so nothing else of the game's reacts; it lets go by itself if the card stops
+ * updating. */
+static void CtlEditEnd(int keep)
+{
+    if (!g_ctl_editing) return;
+    InterlockedExchange(&g_ctl_editing, 0);
+    if (keep && g_ctl_typed[0] != 0)
+    {
+        uint32_t n = 0;
+        for (const char* d = g_ctl_typed; *d; d++) n = n * 10 + (uint32_t)(*d - '0');
+        n = n < GAME_SLOTS ? GAME_SLOTS : n > MAX_SLOTS ? MAX_SLOTS : n;
+        if (SetCount(n)) play_sound(0, SOUND_SELECT);
+    }
+    g_ctl_typed[0] = 0;
+}
+
+static void CtlEditKeys(void)
+{
+    for (;;)
+    {
+        uint32_t key = 0;
+        AcquireSRWLockExclusive(&g_typed_lock);
+        int any = g_typed_tail != g_typed_head;
+        if (any) key = g_typed_keys[g_typed_tail++ % 16];
+        ReleaseSRWLockExclusive(&g_typed_lock);
+        if (!any) break;
+        if (!g_ctl_editing) continue;
+        int digit = key >= '0' && key <= '9' ? (int)(key - '0') : key >= VK_NUMPAD0 && key <= VK_NUMPAD9 ?
+                    (int)(key - VK_NUMPAD0) : -1;
+        size_t len = strlen(g_ctl_typed);
+        if (digit >= 0 && len < 2)
+        {
+            g_ctl_typed[len] = (char)('0' + digit);
+            g_ctl_typed[len + 1] = 0;
+        }
+        else if (key == VK_BACK && len > 0) g_ctl_typed[len - 1] = 0;
+        else if (key == VK_RETURN) CtlEditEnd(1);
+        else if (key == VK_ESCAPE) CtlEditEnd(0);
+    }
+}
+
+/* Every frame, from the local card's hover: what the cursor is over, the wheel, the typing. */
+static void CtlUpdate(Panel* p, uint8_t* cursor, uint8_t cursor_off)
+{
+    /* While a part waits for its layout (a frame drawn thicker or thinner makes its box wait a frame), the hover stays
+     * as it was, as the strip's does: tested then, it would drop, draw the frame back, and flicker. */
+    int waiting = (Get32(p->ctl + NODE_FLAGS) & NODE_UNPLACED) != 0;
+    for (int part = 0; part < 3 && !waiting; part++)
+        waiting = (Get32(p->ctl + CTL_PART(part) + NODE_FLAGS) & NODE_UNPLACED) != 0 ||
+                  (g_frame_on && (Get32(p->ctl + CTL_PART(part) + CTL_PART_FRAME + NODE_FLAGS) & NODE_UNPLACED) != 0);
+    int over = waiting ? p->ctl_hover : -1;
+    if (!waiting && !cursor_off)
+        for (int part = 0; part < 3 && over < 0; part++)
+            if (cursor_over(cursor, p->ctl + CTL_PART(part), 0)) over = part;
+    if (cursor_off) over = -1;
+    p->ctl_hover = over;
+    int locked = CountLocked();
+    if (locked) CtlEditEnd(0);
+    ULONGLONG ms = GetTickCount64();
+    InterlockedExchange64(&g_ctl_wheel_until, over >= 0 && !locked ? (LONG64)(ms + 250u) : 0);
+    LONG steps = InterlockedExchange(&g_ctl_wheel_steps, 0);
+    if (steps != 0 && !locked)
+    {
+        CtlEditEnd(0);
+        int want = (int)OwnSlots() + steps;
+        want = want < (int)GAME_SLOTS ? (int)GAME_SLOTS : want > (int)MAX_SLOTS ? (int)MAX_SLOTS : want;
+        if (SetCount((uint32_t)want)) play_sound(0, SOUND_MOVE);
+    }
+    InterlockedExchange64(&g_ctl_edit_seen, (LONG64)ms);
+    CtlEditKeys();
+    /* a click anywhere but on the count puts the number in (one on the count is CtlClick's) */
+    if (InterlockedExchange(&g_ctl_clicked, 0) && g_ctl_editing && over != CTL_COUNT_PART) CtlEditEnd(1);
+    CtlDraw(p);
+}
+
+/* A click on the local card (Nav): on -, + or the count. 1 if the bar took it. Any click ends typing. */
+static int CtlClick(Panel* p)
+{
+    int part = CtlShown(p) ? p->ctl_hover : -1;
+    if (part != CTL_COUNT_PART) CtlEditEnd(1);
+    if (part < 0 || CountLocked()) return part >= 0;
+    if (part == CTL_COUNT_PART)
+    {
+        if (g_ctl_editing) CtlEditEnd(1);
+        else if (g_keyboard_ok)
+        {
+            g_ctl_typed[0] = 0;
+            AcquireSRWLockExclusive(&g_typed_lock);
+            g_typed_tail = g_typed_head; /* nothing from before */
+            ReleaseSRWLockExclusive(&g_typed_lock);
+            InterlockedExchange64(&g_ctl_edit_seen, (LONG64)GetTickCount64());
+            InterlockedExchange(&g_ctl_clicked, 0);
+            InterlockedExchange(&g_ctl_editing, 1);
+            play_sound(0, SOUND_SELECT);
+        }
+    }
+    else if (SetCount(OwnSlots() + (part == CTL_PLUS_PART ? 1u : (uint32_t)-1)))
+        play_sound(0, SOUND_SELECT);
+    CtlDraw(p);
+    return 1;
 }
 
 /* ---- the extra widgets (continued) ------------------------------------------------------------------------------- */
@@ -744,11 +1034,11 @@ static void BuildStrip(Panel* p, uint64_t want, const char* how)
  * not linked (built lazily, at another time than the screen's build, they might not). */
 static void BuildExtras(Panel* p, const char* how)
 {
-    p->strip_ok = p->strip_focus = p->strip_hover = 0;
-    p->extra = p->build_extra; /* the count at its build: the panel keeps it until its next build */
+    p->strip_built = p->strip_ok = p->strip_focus = p->strip_hover = 0;
+    p->extra = g_extra; /* the count now; Recount follows it while the card is up */
     p->rows = (PanelSlots(p) - 1) / PER_ROW;
     uint64_t want = Get64(p->panel + PANEL_SLOTS + NODE_CONTEXT);
-    for (uint32_t k = 0; k < p->extra; k++)
+    for (uint32_t k = 0; k < MAX_EXTRA; k++)
     {
         uint8_t* w = Extra(p, k);
         widget_init(w, 0, 0);
@@ -761,7 +1051,7 @@ static void BuildExtras(Panel* p, const char* how)
             return;
         }
     }
-    for (uint32_t k = 0; k < p->extra; k++)
+    for (uint32_t k = 0; k < MAX_EXTRA; k++)
     {
         uint8_t* w = Extra(p, k); /* placed by PlaceSlots */
         node_set_pivot(w, 0);
@@ -773,7 +1063,10 @@ static void BuildExtras(Panel* p, const char* how)
     p->focus = p->hover = p->pick_row = -1;
     LOG_ONCE(LOG_BUILD, "panel %p (%s): %u extra slots linked, UI context %llx", (void*)p->panel, how, p->extra,
              (unsigned long long)want);
+    p->folded = 1; /* a new loadout screen's cards start folded */
+    p->click_was = 0;
     BuildStrip(p, want, how);
+    BuildCtl(p, want, how);
     p->fold_pos = Folded(p) ? 0.0f : 1.0f; /* a new panel starts at its fold, without moving there */
     p->fold_tick = 0;
 }
@@ -785,7 +1078,7 @@ static void FitPanel(Panel* p)
 {
     uint8_t* panel = p->panel;
     float want = PANEL_HEIGHT + (panel[PANEL_EXPANDED] ? PANEL_HEIGHT_EXPANDED : 0.0f) +
-                 FoldOpen(p) * (float)p->rows * SLOT_PITCH + (p->strip_ok ? STRIP_STEP : 0.0f);
+                 FoldOpen(p) * (float)p->rows * SLOT_PITCH + StripIn(p) * STRIP_STEP + (p->ctl_shown ? CTL_STEP : 0.0f);
     float width, height;
     memcpy(&width, panel + NODE_SIZE_X, 4);
     memcpy(&height, panel + NODE_SIZE_Y, 4);
@@ -807,7 +1100,9 @@ static void PlaceSlots(Panel* p, int pick_row)
 {
     p->pick_row = pick_row;
     float open = FoldOpen(p) * (float)p->rows; /* rows under the game's four that have room, and a part of one */
-    float base = SLOT_ORIGIN + (p->strip_ok ? STRIP_STEP : 0.0f);
+    p->ctl_shown = CtlShown(p);
+    float ctl = p->ctl_shown ? CTL_STEP : 0.0f, strip = StripIn(p);
+    float base = SLOT_ORIGIN + ctl + strip * STRIP_STEP;
     for (uint32_t slot = 0; slot < PanelSlots(p); slot++)
     {
         int row = (int)(slot / PER_ROW);
@@ -827,8 +1122,10 @@ static void PlaceSlots(Panel* p, int pick_row)
             if (fade == 0.0f) x += HIDE_X;
         }
         node_set_position(w, Vec2(x, y));
-        if (row > 0 && p->strip_ok) node_set_alpha(w, fade * (Locked(w) ? 0.5f : 1.0f));
+        if (row > 0 && p->strip_built) node_set_alpha(w, fade * (Locked(w) ? 0.5f : 1.0f));
     }
+    for (uint32_t k = p->extra; k < MAX_EXTRA; k++) /* past the count: out of sight */
+        node_set_position(Extra(p, k), Vec2(SLOT_ORIGIN + HIDE_X, SLOT_ORIGIN));
     float booster_x = BOOSTER_X, booster_y = base + open * SLOT_PITCH;
     if (pick_row >= 0)
     {
@@ -836,10 +1133,17 @@ static void PlaceSlots(Panel* p, int pick_row)
         else booster_x += HIDE_X;
     }
     node_set_position(p->panel + PANEL_BOOSTER, Vec2(booster_x, booster_y));
-    if (p->strip_ok)
-        node_set_position(p->strip, Vec2(SLOT_ORIGIN + (pick_row >= 0 ? HIDE_X : 0.0f), SLOT_ORIGIN));
+    if (p->strip_built) /* sliding down and fading as it goes out of use, the other way as it comes in */
+    {
+        int gone = pick_row >= 0 || strip == 0.0f;
+        node_set_position(p->strip, Vec2(SLOT_ORIGIN + (gone ? HIDE_X : 0.0f),
+                                         SLOT_ORIGIN + ctl - (1.0f - strip) * STRIP_DROP));
+        node_set_alpha(p->strip, strip);
+    }
+    if (p->ctl_ok) node_set_position(p->ctl, Vec2(SLOT_ORIGIN + (p->ctl_shown ? 0.0f : HIDE_X), SLOT_ORIGIN));
     FitPanel(p);
     StripDraw(p); /* its text says which way the fold goes */
+    CtlDraw(p);
 }
 
 /* The screen's local card. Its place is read from the game's code at each use: a mod that makes room for more cards
@@ -852,18 +1156,21 @@ static uint8_t* LocalCard(uint8_t* screen)
     return screen + offset;
 }
 
-/* The layout for the loadout screen's picker state: one row while it picks a stratagem, all of them otherwise. */
+/* The layout for the loadout screen's picker state: one row while it picks a stratagem (the target's) or a booster (the
+ * game's four, with the booster box), all of them otherwise. */
 static void SyncPickLayout(uint8_t* screen)
 {
     uint8_t* card = LocalCard(screen);
     Panel* p = FindPanel(card + CARD_PANEL);
     if (p == NULL || !p->built) return;
     int want = -1;
-    if (Get32(screen + SCREEN_PICKER_MODE) == PICKER_STRATAGEMS && Get32(card + CARD_MODE) == 0)
+    uint32_t mode = Get32(screen + SCREEN_PICKER_MODE);
+    if (mode == PICKER_STRATAGEMS && Get32(card + CARD_MODE) == 0)
     {
         uint32_t target = Get32(screen + SCREEN_PICKER_SLOT);
         if (target < PanelSlots(p)) want = (int)(target / PER_ROW);
     }
+    else if (mode == PICKER_BOOSTERS && Get32(card + CARD_MODE) == 0) want = 0;
     if (want != p->pick_row) PlaceSlots(p, want);
     SyncFold(p); /* the picker's move on to an extra slot unfolds (ClosePicker) */
 }
@@ -877,7 +1184,7 @@ static Panel* ReadyPanel(uint8_t* panel, const char* how)
     Panel* p = FindPanel(panel);
     if (p == NULL)
     {
-        if (g_late_hooks || g_extra == 0)
+        if (g_late_hooks)
         {
             if (g_late_hooks)
                 LOG_ONCE(LOG_BUILD, "panel %p (%s): built before the loadout hooks went in; its extra slots come at its "
@@ -887,7 +1194,7 @@ static Panel* ReadyPanel(uint8_t* panel, const char* how)
         p = AddPanel(panel);
         if (p != NULL) p->build_extra = g_extra;
     }
-    if (p == NULL || p->build_extra == 0) return NULL;
+    if (p == NULL) return NULL;
     if (!p->built && !p->failed)
     {
         BuildExtras(p, how);
@@ -1016,9 +1323,9 @@ static void FillExtras(Panel* p, const uint8_t* loadout)
      * first 4 only, or, to a player who joins later, with the first 16 (so 12 extra: the rest would stay empty). */
     const Remote* r = FindRemote(RecordPeer(loadout));
     if (r != NULL) found = 0;
-    for (uint32_t k = 0; k < p->extra; k++)
+    for (uint32_t k = 0; k < MAX_EXTRA; k++) /* (past the count: empty) */
     {
-        uint32_t type = k < found ? Get32(loadout + LOADOUT_SLOTS + index[k] * LOADOUT_SLOT) :
+        uint32_t type = k >= p->extra ? 0 : k < found ? Get32(loadout + LOADOUT_SLOTS + index[k] * LOADOUT_SLOT) :
                         r != NULL && k < r->count ? r->types[k] : 0;
         if (Get32(Extra(p, k) + WIDGET_TYPE) != type) widget_set_type(Extra(p, k), type);
     }
@@ -1143,41 +1450,94 @@ static void UnfocusExtra(Panel* p)
  * changed only starts the clock (and the strip's text changes). While the picker has the card, the rows are not in
  * their places anyway: there they are at the fold at once, as they always are with collapse_animate off. A slot that
  * goes out of sight loses the focus. */
+/* One position a step towards `to`, by the time since its last step (the first call only starts the clock). */
+static void StepTo(float* pos, LONGLONG* tick, float to, int at_once, LONGLONG now)
+{
+    static LONGLONG per_second;
+    if (per_second == 0)
+    {
+        LARGE_INTEGER frequency;
+        QueryPerformanceFrequency(&frequency);
+        per_second = frequency.QuadPart;
+    }
+    if (*pos == to) { *tick = 0; return; }
+    if (at_once) *pos = to;
+    else if (*tick != 0)
+    {
+        float step = (float)((double)(now - *tick) / (double)per_second) / FOLD_SECONDS;
+        if (to > *pos) *pos = *pos + step < to ? *pos + step : to;
+        else *pos = *pos - step > to ? *pos - step : to;
+    }
+    *tick = *pos == to ? 0 : now;
+}
+
 static void SyncFold(Panel* p)
 {
-    if (!p->built || !p->strip_ok) return;
-    float to = Folded(p) ? 0.0f : 1.0f;
-    if (p->fold_pos == to)
+    if (!p->built) return;
+    float fold_to = Folded(p) ? 0.0f : 1.0f, strip_to = p->strip_ok ? 1.0f : 0.0f;
+    if (p->fold_pos == fold_to && p->strip_pos == strip_to)
     {
-        p->fold_tick = 0;
+        p->fold_tick = p->strip_tick = 0;
         return;
     }
-    if (to == 0.0f && p->focus >= 0) UnfocusExtra(p);
+    if (fold_to == 0.0f && p->focus >= 0) UnfocusExtra(p);
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
-    if (p->pick_row >= 0 || !g_fold_animate) p->fold_pos = to;
-    else if (p->fold_tick != 0)
-    {
-        static LONGLONG per_second;
-        if (per_second == 0)
-        {
-            LARGE_INTEGER frequency;
-            QueryPerformanceFrequency(&frequency);
-            per_second = frequency.QuadPart;
-        }
-        float step = (float)((double)(now.QuadPart - p->fold_tick) / (double)per_second) / FOLD_SECONDS;
-        if (to > p->fold_pos) p->fold_pos = p->fold_pos + step < to ? p->fold_pos + step : to;
-        else p->fold_pos = p->fold_pos - step > to ? p->fold_pos - step : to;
-    }
-    p->fold_tick = p->fold_pos == to ? 0 : now.QuadPart;
+    int at_once = p->pick_row >= 0 || !g_fold_animate;
+    StepTo(&p->fold_pos, &p->fold_tick, fold_to, at_once, now.QuadPart);
+    StepTo(&p->strip_pos, &p->strip_tick, strip_to, at_once, now.QuadPart);
     PlaceSlots(p, p->pick_row);
+}
+
+/* The strip and the control as the card is now: the strip in use or not (it comes into use folded), the control shown
+ * or not (the card's local flag comes with its refresh, after its build, and a host's arrival hides it). The first
+ * time after a build, the strip is in place at once; after that it slides. */
+static void SyncState(Panel* p)
+{
+    int strip = StripWanted(p), ctl = CtlShown(p);
+    if (strip != p->strip_ok || ctl != p->ctl_shown || !p->synced)
+    {
+        if (strip && !p->strip_ok)
+        {
+            p->folded = 1; /* back in use: folded, whatever the fold was before */
+            p->fold_pos = 0.0f;
+        }
+        if (!strip && p->strip_focus) UnfocusExtra(p);
+        p->strip_ok = strip;
+        if (!p->synced) p->strip_pos = strip ? 1.0f : 0.0f;
+        if (!ctl && g_ctl_editing && p->panel[PANEL_EXPANDED]) CtlEditEnd(0);
+        PlaceSlots(p, p->pick_row);
+    }
+    p->synced = 1;
+}
+
+/* The count in force changed while the card is up: it shows that many extra slots from now on. Slots taken away are
+ * emptied (they come back empty), and the local card's record is committed again (CommitAgain) to cut its picks. */
+static void Recount(Panel* p)
+{
+    uint32_t was = p->extra;
+    p->extra = g_extra;
+    p->rows = (PanelSlots(p) - 1) / PER_ROW;
+    for (uint32_t k = p->extra; k < was; k++)
+        if (Get32(Extra(p, k) + WIDGET_TYPE) != 0) widget_set_type(Extra(p, k), 0);
+    if (p->focus >= (int)p->extra) UnfocusExtra(p);
+    p->hover = -1;
+    LOG_ONCE(LOG_FOLD, "panel %p: %u -> %u extra slots on the open card", (void*)p->panel, was, p->extra);
+    const uint8_t* loadout = (const uint8_t*)(uintptr_t)Get64(p->panel + PANEL_SHOWN);
+    uint8_t* card = p->panel - CARD_PANEL;
+    if (p->extra < was && commit_broadcast != NULL && loadout != NULL && LocalRecord(loadout) &&
+        Get64(card + CARD_RECORD) == (uint64_t)(uintptr_t)loadout)
+        g_commit_card = card;
+    PlaceSlots(p, p->pick_row);
+    SyncState(p);
+    SyncFold(p);
 }
 
 static void ToggleFold(Panel* p)
 {
-    g_folded = !g_folded;
+    p->folded = !p->folded;
     play_sound(0, SOUND_SELECT);
-    LOG_ONCE(LOG_FOLD, "fold strip of panel %p: %s", (void*)p->panel, g_folded ? "folded" : "unfolded");
+    LOG_ONCE(LOG_FOLD, "fold strip of panel %p: %s", (void*)p->panel, p->folded ? "folded" : "unfolded");
     SyncFold(p);
 }
 
@@ -1190,8 +1550,6 @@ static const uint8_t* InputModes(void) { return *(const uint8_t* const*)(game + 
 
 /* ---- hooks ------------------------------------------------------------------------------------------------------- */
 
-static uint8_t* g_commit_card; /* the local card to commit again at its next hover (see "the count's changes on the
-                               * local card") */
 static int g_in_broadcast;     /* inside that commit */
 
 static uint32_t BuildPanel(uint8_t* panel)
@@ -1207,7 +1565,6 @@ static uint32_t BuildPanel(uint8_t* panel)
     }
     if (p != NULL) p->remote_seen = 0xFFFFFFFFu;           /* and another player's card fills again */
     if (p != NULL) p->build_extra = g_extra;              /* the count this card keeps until its next build */
-    g_folded = 1; /* a new loadout screen (its cards are all built together) starts folded */
     g_commit_card = NULL; /* one asked for on the screen before waits for this screen's refresh */
     ReadyPanel(panel, "panel build");
     return result;
@@ -1215,12 +1572,12 @@ static uint32_t BuildPanel(uint8_t* panel)
 
 /* ---- the count's changes on the local card ----------------------------------------------------------------------- */
 
-/* A card keeps the count it was built with, and the loadout record keeps what was committed into it. When the count
- * went down, the local card's record may hold more picks after the first four than the card has slots: they would go
- * to the mission without the player ever seeing them. When it went up again, the picks kept from before (g_kept) have
- * room again. Either way the local card is committed again, as the game does after a pick (LobbyCard_CommitAndBroadcast:
- * the card's slots into its record, and the loadout to the other players), at the card's next hover; the commit keeps
- * what it cuts off in g_kept (Commit). The profile keeps its own copy until the player's next pick saves it. */
+/* The loadout record keeps what was committed into it. When the count went down, the local card's record may hold more
+ * picks after the first four than the card has slots: they would go to the mission without the player ever seeing
+ * them. The local card is then committed again, as the game does after a pick (LobbyCard_CommitAndBroadcast: the
+ * card's slots into its record, and the loadout to the other players), at the card's next hover, and the picks past
+ * the count are gone (a slot taken away is emptied; it comes back empty). The profile keeps its own copy until the
+ * player's next pick saves it, and the next loadout screen cuts that again. */
 
 static int LocalRecord(const uint8_t* loadout)
 {
@@ -1228,31 +1585,7 @@ static int LocalRecord(const uint8_t* loadout)
     return peer != 0 && peer == local;
 }
 
-/* Kept picks into the card's empty extra slots, each at the place it had when it was cut off: 1 if any went in. */
-static int RestoreKept(Panel* p, const uint8_t* loadout, uint32_t found)
-{
-    int any = 0;
-    for (uint32_t k = found; k < p->extra; k++)
-    {
-        uint32_t type = g_kept[k];
-        uint8_t* w = Extra(p, k);
-        if (type == 0 || !Shown(type) || Get32(w + WIDGET_TYPE) != 0 || Locked(w)) continue;
-        int there = 0; /* a stratagem is in a loadout once */
-        uint32_t count = Get32(loadout + LOADOUT_COUNT);
-        for (uint32_t j = 0; j < count && j < LOADOUT_MAX && !there; j++)
-            there = Get32(loadout + LOADOUT_SLOTS + j * LOADOUT_SLOT) == type;
-        for (uint32_t i = 0; i < p->extra && !there; i++) there = Get32(Extra(p, i) + WIDGET_TYPE) == type;
-        if (there) continue;
-        widget_set_type(w, type);
-        any = 1;
-        LOG_ONCE(LOG_TRIM, "panel %p: kept pick %u (type %u) back in slot %u", (void*)p->panel, k + GAME_SLOTS + 1, type,
-                 k + GAME_SLOTS + 1);
-    }
-    return any;
-}
-
-/* After a refresh that ran. The card's count is the one it was built with (an entry from BuildPanel); a card the hooks
- * did not see built is left as it is. */
+/* After a refresh that ran. A card the hooks did not see built is left as it is. */
 static void CheckCount(uint8_t* panel, const uint8_t* loadout)
 {
     if (commit_broadcast == NULL || loadout == NULL || g_in_broadcast) return;
@@ -1269,10 +1602,9 @@ static void CheckCount(uint8_t* panel, const uint8_t* loadout)
     if (!LocalRecord(loadout)) return; /* another player's card */
     uint32_t limit = p->built ? p->extra : 0, index[MAX_EXTRA];
     uint32_t found = ExtraEntries(loadout, index, NULL, MAX_EXTRA);
-    if (found > limit)
-        LOG_ONCE(LOG_TRIM, "panel %p: its record %p holds %u picks after the first four, the card has %u slots for them: "
-                 "committed again", (void*)panel, (const void*)loadout, found, limit);
-    else if (!p->built || !RestoreKept(p, loadout, found)) return;
+    if (found <= limit) return;
+    LOG_ONCE(LOG_TRIM, "panel %p: its record %p holds %u picks after the first four, the card has %u slots for them: "
+             "committed again", (void*)panel, (const void*)loadout, found, limit);
     g_commit_card = card;
 }
 
@@ -1384,24 +1716,6 @@ static void* Commit(uint8_t* panel, uint8_t* loadout)
      * the copy gets the first 16 (the card's own record, its second commit, keeps them all). */
     const NT_TIB* tib = (const NT_TIB*)NtCurrentTeb();
     int on_stack = (uintptr_t)loadout >= (uintptr_t)tib->StackLimit && (uintptr_t)loadout < (uintptr_t)tib->StackBase;
-    /* The local card's own record: what is cut off past the count is kept for when it goes up again, and a place the
-     * card has a slot for again is the card's (see "the count's changes on the local card"). */
-    if (!on_stack && (uintptr_t)__builtin_return_address(0) != game + RVA_BROADCAST_RETURN && LocalRecord(loadout))
-    {
-        for (uint32_t k = 0; k < MAX_EXTRA; k++)
-        {
-            /* (a place back in the card keeps its kept pick until a pick of the player's: the profile has it only
-             * from the save after that pick) */
-            uint32_t want = k < limit ? (g_in_broadcast ? g_kept[k] : 0) : k < saved ? Get32(g_saved + k * LOADOUT_SLOT) :
-                            g_kept[k];
-            if (want == g_kept[k]) continue;
-            if (want != 0)
-                LOG_ONCE(LOG_TRIM, "commit into %p: pick %u (type %u) is past the %u slots; kept for later", (void*)loadout,
-                         k + GAME_SLOTS + 1, want, limit + GAME_SLOTS);
-            g_kept[k] = want;
-            g_kept_dirty = 1;
-        }
-    }
     if (count > GAME_LIST_MAX && (on_stack || (uintptr_t)__builtin_return_address(0) == game + RVA_BROADCAST_RETURN))
     {
         memset(loadout + LOADOUT_SLOTS + GAME_LIST_MAX * LOADOUT_SLOT, 0, (size_t)(count - GAME_LIST_MAX) * LOADOUT_SLOT);
@@ -1443,6 +1757,8 @@ static uint64_t Hover(uint8_t* panel, uint64_t unused, uint8_t cursor_off)
     if (g_commit_card != NULL) CommitAgain(panel);
     Panel* p = FindPanel(panel);
     if (p == NULL || !p->built) return result;
+    if (p->extra != g_extra) Recount(p);
+    SyncState(p);
     RemoteCards(p);
     int mouse_path = !(InputModes()[MODE_VIRTUAL_CURSOR] || cursor_off);
     uint8_t* cursor = *(uint8_t**)(game + RVA_G_CURSOR) + CURSOR;
@@ -1459,7 +1775,11 @@ static uint64_t Hover(uint8_t* panel, uint64_t unused, uint8_t cursor_off)
     }
     if (p->strip_ok)
     {
-        int over = panel[PANEL_EXPANDED] && !cursor_off && p->pick_row < 0 &&
+        /* another player's card takes no input of the game's: its strip is tested with the mouse whenever it is in use,
+         * and its click read here (a press of the left button while over it) */
+        int local = panel[PANEL_EXPANDED] != 0;
+        int can = local ? !cursor_off : InputModes()[MODE_MOUSE] && !InputModes()[MODE_VIRTUAL_CURSOR];
+        int over = can && p->pick_row < 0 &&
                    ((Get32(p->strip + NODE_FLAGS) & NODE_UNPLACED) != 0 ? p->strip_hover :
                     cursor_over(cursor, p->strip, 0));
         if (over != p->strip_hover)
@@ -1467,7 +1787,14 @@ static uint64_t Hover(uint8_t* panel, uint64_t unused, uint8_t cursor_off)
             p->strip_hover = over;
             StripDraw(p);
         }
+        if (!local)
+        {
+            int down = GameFocused() && (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+            if (down && !p->click_was && over) ToggleFold(p);
+            p->click_was = down;
+        }
     }
+    if (p->ctl_shown) CtlUpdate(p, cursor, cursor_off);
     SyncFold(p); /* after the tests: they set a slot's state, and with it its alpha */
     return result;
 }
@@ -1587,6 +1914,7 @@ static uint64_t Nav(uint8_t* panel, uint8_t* input, uint64_t unused, uint8_t nav
             ToggleFold(p);
             return NAV_MOVED;
         }
+        if (mouse && p->ctl_shown && CtlClick(p)) return NAV_MOVED;
     }
     if (nav_on)
     {
@@ -1663,7 +1991,7 @@ static uint64_t ClosePicker(uint8_t* screen, uint64_t unused)
                 uint8_t* w = Extra(p, k);
                 if (Get32(w + WIDGET_TYPE) != 0 || Locked(w)) continue;
                 Put32(screen + SCREEN_PICKER_SLOT, GAME_SLOTS + k);
-                g_folded = 0; /* the picks from here on are in the rows the fold hides: show them */
+                p->folded = 0; /* the picks from here on are in the rows the fold hides: show them */
                 FocusExtra(p, (int)k);
                 LOG_ONCE(LOG_PICK, "picker moves on to extra slot %u", k + GAME_SLOTS + 1);
                 SyncPickLayout(screen);
@@ -3170,9 +3498,52 @@ static HHOOK g_mouse_hook;
 static HANDLE g_wheel_thread;
 static DWORD g_wheel_thread_id;
 
+/* While the count control is being typed into (and its card updated in the last 250 ms, with the game in front): every
+ * key goes to it and not to the game. A key let go whose press the hook took is taken too, so the game never sees half
+ * a key. The Windows keys and Alt+Tab go through. */
+static HHOOK g_keyboard_hook;
+static LRESULT CALLBACK KeyboardHook(int code, WPARAM message, LPARAM data)
+{
+    static uint8_t taken[256];
+    if (code == HC_ACTION)
+    {
+        const KBDLLHOOKSTRUCT* k = (const KBDLLHOOKSTRUCT*)data;
+        uint32_t vk = k->vkCode & 0xFFu;
+        int down = message == WM_KEYDOWN || message == WM_SYSKEYDOWN;
+        int typing = g_ctl_editing && GetTickCount64() - (ULONGLONG)g_ctl_edit_seen < 250u && GameFocused();
+        int passes = vk == VK_LWIN || vk == VK_RWIN || (vk == VK_TAB && (k->flags & LLKHF_ALTDOWN) != 0);
+        if (down && typing && !passes)
+        {
+            taken[vk] = 1;
+            AcquireSRWLockExclusive(&g_typed_lock);
+            if (g_typed_head - g_typed_tail < 16) g_typed_keys[g_typed_head++ % 16] = vk;
+            ReleaseSRWLockExclusive(&g_typed_lock);
+            return 1;
+        }
+        if (!down && taken[vk])
+        {
+            taken[vk] = 0;
+            return 1;
+        }
+    }
+    return CallNextHookEx(NULL, code, message, data);
+}
+
 static LRESULT CALLBACK MouseHook(int code, WPARAM message, LPARAM data)
 {
     static int rest; /* a high-resolution wheel's part of a notch */
+    static int ctl_rest;
+    if (code == HC_ACTION && message == WM_LBUTTONDOWN && g_ctl_editing) InterlockedExchange(&g_ctl_clicked, 1);
+    if (code == HC_ACTION && message == WM_MOUSEWHEEL && GetTickCount64() < (ULONGLONG)g_ctl_wheel_until &&
+        GameFocused())
+    {
+        /* over the loadout card's count control: up adds a slot */
+        ctl_rest += (short)HIWORD(((const MSLLHOOKSTRUCT*)data)->mouseData);
+        for (; ctl_rest >= WHEEL_DELTA; ctl_rest -= WHEEL_DELTA) InterlockedExchangeAdd(&g_ctl_wheel_steps, 1);
+        for (; ctl_rest <= -WHEEL_DELTA; ctl_rest += WHEEL_DELTA) InterlockedExchangeAdd(&g_ctl_wheel_steps, -1);
+        return 1;
+    }
+    ctl_rest = 0;
     if (code == HC_ACTION && message == WM_MOUSEWHEEL)
     {
         if (GetTickCount64() >= (ULONGLONG)g_wheel_until || !GameFocused()) rest = 0;
@@ -3197,6 +3568,10 @@ static DWORD WINAPI WheelThread(void* unused)
     MSG msg;
     PeekMessageW(&msg, NULL, WM_USER, WM_USER, PM_NOREMOVE); /* the thread's message queue, for WM_QUIT */
     g_mouse_hook = SetWindowsHookExW(WH_MOUSE_LL, MouseHook, module, 0);
+    g_keyboard_hook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardHook, module, 0);
+    g_keyboard_ok = g_keyboard_hook != NULL;
+    if (!g_keyboard_ok)
+        LOG_ONCE(LOG_WHEEL, "no keyboard hook (error %lu): the loadout card's count can't be typed", GetLastError());
     if (g_mouse_hook == NULL)
     {
         LOG_ONCE(LOG_WHEEL, "mouse wheel: no mouse hook (error %lu); the page keys still work", GetLastError());
@@ -3205,12 +3580,15 @@ static DWORD WINAPI WheelThread(void* unused)
     while (GetMessageW(&msg, NULL, 0, 0) > 0) DispatchMessageW(&msg);
     UnhookWindowsHookEx(g_mouse_hook);
     g_mouse_hook = NULL;
+    if (g_keyboard_hook != NULL) UnhookWindowsHookEx(g_keyboard_hook);
+    g_keyboard_hook = NULL;
+    g_keyboard_ok = 0;
     return 0;
 }
 
 static void StartWheel(void)
 {
-    if (!g_wheel_on || g_wheel_thread != NULL) return;
+    if ((!g_wheel_on && !g_loadout_hooked) || g_wheel_thread != NULL) return; /* (the count control takes it too) */
     g_wheel_thread = CreateThread(NULL, 0, WheelThread, NULL, 0, &g_wheel_thread_id);
     if (g_wheel_thread == NULL) hf->log(self, "mouse wheel: no thread (error %lu); the page keys still work", GetLastError());
 }
@@ -3612,8 +3990,9 @@ static int ReadText(const wchar_t* path, char* text, DWORD size, int* missing)
     return 1;
 }
 
-/* Reads `name = value` lines into s (and the kept picks into kept, when given). `where` names the file in the log. */
-static void ParseSettings(char* text, Settings* s, uint32_t* kept, const char* where)
+/* Reads `name = value` lines into s. `where` names the file in the log. (A "kept" line from an earlier test build is
+ * not read.) */
+static void ParseSettings(char* text, Settings* s, const char* where)
 {
     int old_hold = 0, old_per_row = 0;
     for (char* line = text; line != NULL && *line;)
@@ -3633,8 +4012,6 @@ static void ParseSettings(char* text, Settings* s, uint32_t* kept, const char* w
             int is_prev = key_len == 9 && memcmp(line, "page_prev", 9) == 0;
             int is_next = key_len == 9 && memcmp(line, "page_next", 9) == 0;
             int is_menu = key_len == 8 && memcmp(line, "menu_key", 8) == 0;
-            /* kept picks (written by the mod): slot:type pairs */
-            int is_kept = key_len == 4 && memcmp(line, "kept", 4) == 0;
             int is_wheel = key_len == 10 && memcmp(line, "page_wheel", 10) == 0;
             int is_lock = key_len == 9 && memcmp(line, "page_lock", 9) == 0;
             int is_added = key_len == 10 && memcmp(line, "page_added", 10) == 0;
@@ -3651,18 +4028,6 @@ static void ParseSettings(char* text, Settings* s, uint32_t* kept, const char* w
             {
                 uint32_t code = ParseKey(v);
                 if (code != 0) *(is_prev ? &s->key_prev : is_next ? &s->key_next : &s->menu_key) = code;
-            }
-            else if (is_kept && kept != NULL)
-            {
-                while (*v >= '0' && *v <= '9')
-                {
-                    uint32_t slot = 0, type = 0;
-                    for (; *v >= '0' && *v <= '9' && slot < 1000; v++) slot = slot * 10 + (uint32_t)(*v - '0');
-                    if (*v != ':') break;
-                    for (v++; *v >= '0' && *v <= '9' && type < 100000; v++) type = type * 10 + (uint32_t)(*v - '0');
-                    if (slot > GAME_SLOTS && slot <= MAX_SLOTS && type < INFO_VANILLA) kept[slot - GAME_SLOTS - 1] = type;
-                    while (*v == ' ' || *v == '\t') v++;
-                }
             }
             else if (is_wheel || is_lock || is_added || is_rearm || is_invert || is_fold || is_animate)
             {
@@ -3706,22 +4071,15 @@ static void KeyText(uint32_t key, char* out)
     else wsprintfA(out, "%u", key);
 }
 
-/* Writes the settings file from g_own and g_kept (a temporary file first, then put in its place): 1 written. */
+/* Writes the settings file from g_own (a temporary file first, then put in its place): 1 written. */
 static int WriteSettings(void)
 {
     wchar_t path[MAX_PATH + 64], temp[MAX_PATH + 72];
     if (!SettingsPath(path, MAX_PATH + 64, 1)) return 0;
-    char text[4096], prev[12], next[12], menu[12], kept[MAX_EXTRA * 12] = "";
+    char text[4096], prev[12], next[12], menu[12];
     KeyText(g_own.key_prev, prev);
     KeyText(g_own.key_next, next);
     KeyText(g_own.menu_key, menu);
-    for (uint32_t k = 0; k < MAX_EXTRA; k++)
-        if (g_kept[k] != 0 && g_kept[k] < INFO_VANILLA) /* (a mod's stratagem may have another number next time) */
-        {
-            char one[12];
-            wsprintfA(one, kept[0] ? " %u:%u" : "%u:%u", k + GAME_SLOTS + 1, g_kept[k]);
-            lstrcatA(kept, one);
-        }
     const Settings* s = &g_own;
     int n = snprintf(text, sizeof text,
         "# More Stratagem Slots settings. The settings menu in the game (menu_key below) changes them.\r\n"
@@ -3759,17 +4117,14 @@ static int WriteSettings(void)
         "\r\n"
         "# The key that opens and closes the settings menu, as for the page keys or F1 to F24. A change applies the next\r\n"
         "# time the game starts.\r\n"
-        "menu_key = %s\r\n"
-        "\r\n"
-        "# Picks past the number of slots, kept for when it goes up again (slot:stratagem). The mod writes this line.\r\n"
-        "kept = %s\r\n",
+        "menu_key = %s\r\n",
         g_old_file ? "#\r\n"
                      "# These settings were copied from more-stratagem-slots.ini in your HellForge mods folder, and are\r\n"
                      "# copied from there again each time the game starts while that file is there. Delete that file and\r\n"
                      "# use this one instead.\r\n" : "",
         s->slots, s->collapse ? "on" : "off", s->collapse_rows, s->collapse_animate ? "on" : "off", prev, next,
         s->wheel ? "on" : "off", s->wheel_invert ? "on" : "off", s->page_lock ? "on" : "off",
-        s->page_added ? "on" : "off", s->page_rearm ? "on" : "off", menu, kept);
+        s->page_added ? "on" : "off", s->page_rearm ? "on" : "off", menu);
     if (n <= 0 || n >= (int)sizeof text) return 0;
     wsprintfW(temp, L"%s.tmp", path);
     HANDLE file = CreateFileW(temp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -3798,19 +4153,18 @@ static void LoadSettings(void)
     static char text[4096]; /* (not on the stack: init runs on HellForge's thread) */
     g_own = kDefaults;
     g_old_file = 0;
-    memset(g_kept, 0, sizeof g_kept);
     wchar_t path[MAX_PATH + 64];
     int missing = 1, have_path = SettingsPath(path, MAX_PATH + 64, 0);
     if (!have_path) hf->log(self, "no %%LOCALAPPDATA%% for the settings file; it is neither read nor written");
     else if (ReadText(path, text, sizeof text, &missing))
-        ParseSettings(text, &g_own, g_kept, "the settings file (HellForgeMods\\" SETTINGS_NAME " in the game's AppData)");
+        ParseSettings(text, &g_own, "the settings file (HellForgeMods\\" SETTINGS_NAME " in the game's AppData)");
     char old_path[1024];
     wchar_t old_wide[1024];
     int old_missing = 1;
     if (OldSettingsPath(old_path, sizeof old_path, old_wide, 1024) && ReadText(old_wide, text, sizeof text, &old_missing))
     {
         g_old_file = 1;
-        ParseSettings(text, &g_own, NULL, old_path);
+        ParseSettings(text, &g_own, old_path);
         hf->log(self, "%s is still there: its settings are copied into the settings file at every start, until it is "
                 "deleted", old_path);
     }
@@ -3943,7 +4297,7 @@ static void ApplySettings(int start)
     if (slots != g_slots)
     {
         if (!start)
-            LOG_ONCE(LOG_SETTINGS, "slots: %u -> %u (%s); the next loadout screen shows it", g_slots, slots,
+            LOG_ONCE(LOG_SETTINGS, "slots: %u -> %u (%s); open loadout cards follow", g_slots, slots,
                      g_host_on ? "the host's" : "this machine's");
         g_slots = slots;
         g_extra = slots - GAME_SLOTS;
@@ -3959,7 +4313,26 @@ static void ApplySettings(int start)
     g_page_rearm = s->page_rearm;
 }
 
-/* Every game update: the menu's Apply (saved, then in force), the picks kept past the count when they changed, and the
+/* The count control's: not there while joined (the host's count is everyone's), and off during a mission. */
+static int CountHidden(void) { return g_role == HF_SESSION_JOINER; }
+static int CountLocked(void) { return CountHidden() || g_host_on || InGame(); }
+
+/* The count control: the player's own slots set, saved and in force at once (every open card follows). 1 if it
+ * changed. */
+static void MenuPublish(void);
+static uint32_t OwnSlots(void) { return g_own.slots; }
+static int SetCount(uint32_t slots)
+{
+    if (CountLocked() || slots < GAME_SLOTS || slots > MAX_SLOTS || slots == g_own.slots) return 0;
+    g_own.slots = slots;
+    WriteSettings();
+    ApplySettings(0);
+    MenuPublish();
+    LOG_ONCE(LOG_SETTINGS, "count control: slots = %u (saved)", g_own.slots);
+    return 1;
+}
+
+/* Every game update: the menu's Apply (saved, then in force), and the
  * host's settings and those in force every SYNC_EVERY_MS. */
 static int MenuTake(Settings* out);
 static void MenuPublish(void);
@@ -3974,18 +4347,12 @@ static void SettingsTick(void)
         ClampSettings(&asked);
         asked.unused = 0;
         g_own = asked;
-        g_kept_dirty = 0;
         int saved = WriteSettings();
         LOG_ONCE(LOG_SETTINGS, "settings menu: applied%s; slots = %u, collapse %s (%u rows), page keys 0x%02X / 0x%02X, "
                  "page_wheel %s%s, page_lock %s, page_added %s, page_rearm %s", saved ? " and saved" : " (not saved)",
                  g_own.slots, g_own.collapse ? "on" : "off", g_own.collapse_rows, g_own.key_prev, g_own.key_next,
                  g_own.wheel ? "on" : "off", g_own.wheel_invert ? " (inverted)" : "", g_own.page_lock ? "on" : "off",
                  g_own.page_added ? "on" : "off", g_own.page_rearm ? "on" : "off");
-    }
-    else if (g_kept_dirty)
-    {
-        g_kept_dirty = 0;
-        WriteSettings();
     }
     ULONGLONG ms = GetTickCount64();
     if (!apply && ms - synced < SYNC_EVERY_MS) return;
@@ -4351,6 +4718,7 @@ static void InstallLoadoutHooks(HfMod* mod)
             return;
         }
     g_loadout_hooked = 1;
+    if (g_late_hooks && g_ticking) StartWheel(); /* for the count control */
     if (g_late_hooks)
         hf->log(mod, "loadout screen hooks in after %u ms (the count went above 4); a loadout screen up now gets its "
                 "extra slots the next time it opens", (unsigned)(GetTickCount64() - started));
@@ -4445,7 +4813,7 @@ static void GameLoaded(HfMod* mod, HfEvent event, void* user)
         commit_broadcast = (CommitBroadcastFn)(game + RVA_COMMIT_BROADCAST);
     else if (g_loadout_code)
         hf->log(mod, "the game's card commit (0x%X) is not the code this mod knows: a lower count cuts a loadout down at "
-                "the player's next pick, and kept picks are not put back", RVA_COMMIT_BROADCAST);
+                "the player's next pick", RVA_COMMIT_BROADCAST);
     g_code_checked = 1;
     if (!g_loadout_code && g_extra != 0) g_slots = GAME_SLOTS, g_extra = 0; /* (ApplySettings keeps it so) */
     widget_init = (WidgetInitFn)(game + RVA_WIDGET_INIT);
