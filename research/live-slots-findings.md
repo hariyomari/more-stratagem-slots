@@ -175,7 +175,8 @@ Needs a session.
 In `more-stratagem-slots/src/stratagem_slots.c`. The sections "settings", "the host's settings", "settings in force",
 "the settings menu" and "the count's changes on the local card" describe each part.
 
-- **Settings file.** `%LOCALAPPDATA%\HellForgeMods\more-stratagem-slots.ini`. The mod reads it at the start, then the
+- **Settings file.** `%LOCALAPPDATA%\hariyomari\more-stratagem-slots.ini` (`HellForgeMods` during
+  development). The mod reads it at the start, then the
   old `mods\more-stratagem-slots.ini` over it when that file is there, and writes the new file with a note at its top
   that the old one is still in use. The template `.ini` is gone from the mod's folder, since a copy of it in `mods`
   would bring the old file back. A throwaway test (the source with a fake API) checked the defaults, the migration,
