@@ -79,9 +79,13 @@ Since 0.3.2, `slots = 4` no longer switches the mod off. To turn the mod off, sw
 
 You still have `more-stratagem-slots.ini` from an older version in your HellForge `mods` folder, and it replaces your settings each time the game starts. Delete it.
 
-### The game is stuck at "build mods"
+### The settings menu doesn't open
 
-The first time the game starts with a mod that is built from source, HellForge downloads its compiler. This can take a few minutes, and only happens once.
+Another program or mod may use the same keys. With the game closed, change `menu_key` in the settings file (see [Settings](#settings)), for example to `Ctrl+Shift+M`.
+
+### Something else is wrong
+
+Open an issue on [GitHub](https://github.com/hariyomari/more-stratagem-slots/issues) and say what happened. Attach `mod-hariyomari.more-stratagem-slots.log` and `modloader.log` from the session it happened in. They are in the `game` folder of the newest folder in `logs\sessions`, inside the folder HellForge is installed in.
 
 ## For mod authors
 
