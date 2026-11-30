@@ -2,7 +2,7 @@
 #include "mss_mi_wheel.hpp"
 #include "mss_state.hpp"
 #include "mss_lo_count.hpp"
-#include "mss_mi_label.hpp"
+#include "kit/hmk_input.hpp"
 
 namespace mss
 {
@@ -31,7 +31,8 @@ static LRESULT CALLBACK keyboardHook(int code, WPARAM message, LPARAM data)
         const KBDLLHOOKSTRUCT* k = reinterpret_cast<const KBDLLHOOKSTRUCT*>(data);
         uint32_t vk = k->vkCode & 0xFFu;
         int down = message == WM_KEYDOWN || message == WM_SYSKEYDOWN;
-        int typing = g_ctlEditing && GetTickCount64() - static_cast<ULONGLONG>(g_ctlEditSeen) < 250u && gameFocused();
+        int typing = g_ctlEditing && GetTickCount64() - static_cast<ULONGLONG>(g_ctlEditSeen) < 250u &&
+                     hmk::gameFocused();
         int passes = vk == VK_LWIN || vk == VK_RWIN || (vk == VK_TAB && (k->flags & LLKHF_ALTDOWN) != 0);
         if (down && typing && !passes)
         {
@@ -56,7 +57,7 @@ static LRESULT CALLBACK mouseHook(int code, WPARAM message, LPARAM data)
     static int ctlRest;
     if (code == HC_ACTION && message == WM_LBUTTONDOWN && g_ctlEditing) InterlockedExchange(&g_ctlClicked, 1);
     if (code == HC_ACTION && message == WM_MOUSEWHEEL && GetTickCount64() < static_cast<ULONGLONG>(g_ctlWheelUntil) &&
-        gameFocused())
+        hmk::gameFocused())
     {
         /* over the loadout card's count control: up adds a slot */
         ctlRest += static_cast<short>(HIWORD(reinterpret_cast<const MSLLHOOKSTRUCT*>(data)->mouseData));
@@ -67,7 +68,7 @@ static LRESULT CALLBACK mouseHook(int code, WPARAM message, LPARAM data)
     ctlRest = 0;
     if (code == HC_ACTION && message == WM_MOUSEWHEEL)
     {
-        if (GetTickCount64() >= static_cast<ULONGLONG>(g_wheelUntil) || !gameFocused()) rest = 0;
+        if (GetTickCount64() >= static_cast<ULONGLONG>(g_wheelUntil) || !hmk::gameFocused()) rest = 0;
         else
         {
             rest += static_cast<short>(HIWORD(reinterpret_cast<const MSLLHOOKSTRUCT*>(data)->mouseData));

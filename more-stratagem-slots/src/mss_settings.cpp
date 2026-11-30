@@ -26,58 +26,7 @@ void clampSettings(Settings* s)
         s->menuKey = kDefaults.menuKey;
         s->menuMods = kDefaults.menuMods;
     }
-    s->menuMods &= kKeymodCtrl | kKeymodShift | kKeymodAlt;
-}
-
-static int isKeyEnd(char ch) { return ch == 0 || ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == '#'; }
-
-/* A key in the file is one letter or digit, F1 to F24, Plus or Minus (main keyboard or numpad), or a virtual-key code
- * of two digits or more. 0 for none. */
-static uint32_t parseKey(const char* v)
-{
-    if (_strnicmp(v, "plus", 4) == 0 && isKeyEnd(v[4])) return VK_OEM_PLUS;
-    if (_strnicmp(v, "minus", 5) == 0 && isKeyEnd(v[5])) return VK_OEM_MINUS;
-    int end1 = isKeyEnd(v[1]);
-    if (((*v >= 'A' && *v <= 'Z') || (*v >= 'a' && *v <= 'z') || (*v >= '0' && *v <= '9')) && end1)
-        return static_cast<uint32_t>(*v >= 'a' && *v <= 'z' ? *v - 'a' + 'A' : *v);
-    uint32_t code = 0;
-    if ((*v == 'F' || *v == 'f') && v[1] >= '1' && v[1] <= '9')
-    {
-        for (v++; *v >= '0' && *v <= '9' && code < 100; v++) code = code * 10 + static_cast<uint32_t>(*v - '0');
-        return code >= 1 && code <= 24 ? VK_F1 + code - 1 : 0;
-    }
-    for (; *v >= '0' && *v <= '9' && code < 256; v++) code = code * 10 + static_cast<uint32_t>(*v - '0');
-    return code < 255 ? code : 0;
-}
-
-/* Ctrl+, Shift+ and Alt+ in any order and case, then a key as parseKey reads it. "Ctrl++" is Ctrl+Plus. */
-static int parseCombo(const char* v, uint32_t* key, uint32_t* mods)
-{
-    char text[40];
-    size_t n = 0;
-    while (!isKeyEnd(v[n]) && n < sizeof text - 1) n++;
-    memcpy(text, v, n);
-    text[n] = 0;
-    uint32_t m = 0;
-    char* part = text;
-    for (;;)
-    {
-        char* plus = strchr(part, '+');
-        if (plus == nullptr) break;
-        if (plus == part) /* a "+" on its own is the Plus key, the last part */
-            break;
-        *plus = 0;
-        if (_stricmp(part, "ctrl") == 0 || _stricmp(part, "control") == 0) m |= kKeymodCtrl;
-        else if (_stricmp(part, "shift") == 0) m |= kKeymodShift;
-        else if (_stricmp(part, "alt") == 0) m |= kKeymodAlt;
-        else return 0;
-        part = plus + 1;
-    }
-    uint32_t k = strcmp(part, "+") == 0 ? VK_OEM_PLUS : strcmp(part, "-") == 0 ? VK_OEM_MINUS : parseKey(part);
-    if (k == 0) return 0;
-    *key = k;
-    *mods = m;
-    return 1;
+    s->menuMods &= hmk::kCtrl | hmk::kShift | hmk::kAlt;
 }
 
 /* The old file sat beside the mod's folder and not in it, since co-op compares the folder's files, a zip install has no
@@ -117,27 +66,6 @@ static int settingsPath(wchar_t* path, DWORD count, int make)
     return 1;
 }
 
-/* Reads at most size - 1 bytes. *missing is set when the file isn't there. */
-int readText(const wchar_t* path, char* text, DWORD size, int* missing)
-{
-    *missing = 0;
-    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0,
-                              nullptr);
-    if (file == INVALID_HANDLE_VALUE)
-    {
-        DWORD error = GetLastError();
-        *missing = error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
-        if (!*missing) hf->log(self, "a settings file could not be opened (error %lu)", error);
-        return 0;
-    }
-    DWORD got = 0;
-    BOOL ok = ReadFile(file, text, size - 1, &got, nullptr);
-    CloseHandle(file);
-    if (!ok) return 0;
-    text[got] = 0;
-    return 1;
-}
-
 /* Reads `name = value` lines into s. `where` names the file in the log. */
 static void parseSettings(char* text, Settings* s, const char* where)
 {
@@ -171,13 +99,13 @@ static void parseSettings(char* text, Settings* s, const char* where)
             if (keyLen == 7 && memcmp(line, "per_row", 7) == 0) oldPerRow = 1;
             if (isPrev || isNext)
             {
-                uint32_t code = parseKey(v);
+                uint32_t code = hmk::parseKey(v);
                 if (code != 0) *(isPrev ? &s->keyPrev : &s->keyNext) = code;
             }
             else if (isMenu)
             {
                 uint32_t key = 0, mods = 0;
-                if (parseCombo(v, &key, &mods)) s->menuKey = key, s->menuMods = mods;
+                if (hmk::parseCombo(v, key, mods)) s->menuKey = key, s->menuMods = mods;
             }
             else if (isWheel || isLock || isAdded || isRearm || isInvert || isFold || isAnimate)
             {
@@ -215,28 +143,18 @@ static void parseSettings(char* text, Settings* s, const char* where)
         hf->log(self, "per_row in %s is not a setting any more and was not read: the rows are of four", where);
 }
 
-/* The key as the file writes it, the reverse of parseKey. */
-static void keyText(uint32_t key, char* out)
-{
-    if ((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9')) { out[0] = static_cast<char>(key); out[1] = 0; }
-    else if (key == VK_OEM_PLUS || key == VK_ADD) lstrcpyA(out, "Plus");
-    else if (key == VK_OEM_MINUS || key == VK_SUBTRACT) lstrcpyA(out, "Minus");
-    else if (key >= VK_F1 && key <= VK_F24) wsprintfA(out, "F%u", key - VK_F1 + 1);
-    else wsprintfA(out, "%u", key);
-}
-
 /* Writes g_own to a temporary file first, then moves it over the settings file. */
 int writeSettings()
 {
     wchar_t path[MAX_PATH + 64], temp[MAX_PATH + 72];
     if (!settingsPath(path, MAX_PATH + 64, 1)) return 0;
     char text[4096], prev[12], next[12], key[12], menu[40];
-    keyText(g_own.keyPrev, prev);
-    keyText(g_own.keyNext, next);
-    keyText(g_own.menuKey, key);
+    hmk::keyText(g_own.keyPrev, prev);
+    hmk::keyText(g_own.keyNext, next);
+    hmk::keyText(g_own.menuKey, key);
     uint32_t mods = g_own.menuMods;
-    wsprintfA(menu, "%s%s%s%s", (mods & kKeymodCtrl) ? "Ctrl+" : "", (mods & kKeymodShift) ? "Shift+" : "",
-              (mods & kKeymodAlt) ? "Alt+" : "", key);
+    wsprintfA(menu, "%s%s%s%s", (mods & hmk::kCtrl) ? "Ctrl+" : "", (mods & hmk::kShift) ? "Shift+" : "",
+              (mods & hmk::kAlt) ? "Alt+" : "", key);
     const Settings* s = &g_own;
     int n = snprintf(text, sizeof text,
         "# More Stratagem Slots\r\n"
@@ -309,14 +227,16 @@ void loadSettings()
     g_own = kDefaults;
     g_oldFile = 0;
     wchar_t path[MAX_PATH + 64];
-    int missing = 1, havePath = settingsPath(path, MAX_PATH + 64, 0);
+    bool missing = true;
+    int havePath = settingsPath(path, MAX_PATH + 64, 0);
     if (!havePath) hf->log(self, "no %%LOCALAPPDATA%% for the settings file; it is neither read nor written");
-    else if (readText(path, text, sizeof text, &missing))
+    else if (hmk::readText(path, text, sizeof text, missing))
         parseSettings(text, &g_own, "the settings file (hariyomari\\" SETTINGS_NAME " in the game's AppData)");
     char oldPath[1024];
     wchar_t oldWide[1024];
-    int oldMissing = 1;
-    if (oldSettingsPath(oldPath, sizeof oldPath, oldWide, 1024) && readText(oldWide, text, sizeof text, &oldMissing))
+    bool oldMissing = true;
+    if (oldSettingsPath(oldPath, sizeof oldPath, oldWide, 1024) &&
+        hmk::readText(oldWide, text, sizeof text, oldMissing))
     {
         g_oldFile = 1;
         parseSettings(text, &g_own, oldPath);

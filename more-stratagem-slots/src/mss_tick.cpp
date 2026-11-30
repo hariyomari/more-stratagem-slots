@@ -11,6 +11,7 @@
 #include "mss_exports.hpp"
 #include "mss_apply.hpp"
 #include "mss_entry.hpp"
+#include "kit/hmk_input.hpp"
 
 namespace mss
 {
@@ -20,9 +21,8 @@ int g_hooked;    /* the main hooks are in, so gameTick does its work */
 
 /* Page keys and the wheel while the list is open. Until the hooks are in it waits for the game to reach the ship, where
  * they go in (see installHooks). */
-void gameTick(HfMod* mod, float dt, void* user)
+void gameTick()
 {
-    (void)mod; (void)dt; (void)user;
     settingsTick(); /* the menu's Apply and the host's settings, hooks or not */
     if (!g_hooked)
     {
@@ -105,7 +105,7 @@ void gameTick(HfMod* mod, float dt, void* user)
     else
         InterlockedExchange(&g_pageRequest, -1); /* no pages, so an old request doesn't wait for the next mission */
     int live = g_pager.active && (!mission || ours) && g_pager.pages >= 2 && g_listIsOpen &&
-               (!g_labelOk || ms - static_cast<ULONGLONG>(g_listSeen) < kWheelLiveMs) && gameFocused();
+               (!g_labelOk || ms - static_cast<ULONGLONG>(g_listSeen) < kWheelLiveMs) && hmk::gameFocused();
     /* page_wheel turned off after the thread started, so the hook takes no wheel and old steps are dropped */
     InterlockedExchange64(&g_wheelUntil, live && g_wheelOn ? static_cast<LONG64>(ms + kWheelLiveMs) : 0);
     LONG wheel = InterlockedExchange(&g_wheelSteps, 0);

@@ -2,7 +2,6 @@
 #include "mss_menu.hpp"
 #include "mss_game.hpp"
 #include "mss_state.hpp"
-#include "mss_mi_label.hpp"
 #include "mss_settings.hpp"
 #include "mss_host.hpp"
 #include "mss_apply.hpp"
@@ -65,28 +64,12 @@ int menuTake(Settings* out)
     return taken;
 }
 
-/* Plus and Minus count on the main keyboard and on the numpad. */
-static int keyDown(uint32_t key)
-{
-    if ((GetAsyncKeyState(static_cast<int>(key)) & 0x8000) != 0) return 1;
-    if (key == VK_OEM_PLUS) return (GetAsyncKeyState(VK_ADD) & 0x8000) != 0;
-    if (key == VK_OEM_MINUS) return (GetAsyncKeyState(VK_SUBTRACT) & 0x8000) != 0;
-    return 0;
-}
-
-static uint32_t modsDown()
-{
-    return ((GetAsyncKeyState(VK_CONTROL) & 0x8000) ? kKeymodCtrl : 0) |
-           ((GetAsyncKeyState(VK_SHIFT) & 0x8000) ? kKeymodShift : 0) |
-           ((GetAsyncKeyState(VK_MENU) & 0x8000) ? kKeymodAlt : 0);
-}
-
 /* gameTick calls this. The menu key opens or closes the menu when exactly its modifiers are held. */
 void menuKeyTick()
 {
     static int was;
     if (g_menuId == 0) return;
-    int down = gameFocused() && keyDown(g_own.menuKey) && modsDown() == g_own.menuMods;
+    int down = hmk::gameFocused() && hmk::keyDown(g_own.menuKey) && hmk::modsDown() == g_own.menuMods;
     if (down && !was && !g_menuCapturing) hf->screen_show(self, g_menuId, g_menuOpen ? 0 : 1);
     was = down;
 }
@@ -135,45 +118,15 @@ static uint8_t* rowFlag(Settings* s, int row)
     }
 }
 
-static void keyName(uint32_t key, char* out, int size)
-{
-    if (key >= 'A' && key <= 'Z') { out[0] = static_cast<char>(key - 'A' + 'a'); out[1] = 0; return; }
-    if (key >= '0' && key <= '9') { out[0] = static_cast<char>(key); out[1] = 0; return; }
-    if (key == VK_OEM_PLUS) { lstrcpynA(out, "plus", size); return; }
-    if (key == VK_OEM_MINUS) { lstrcpynA(out, "minus", size); return; }
-    LONG code = static_cast<LONG>(MapVirtualKeyA(key, MAPVK_VK_TO_VSC) << 16);
-    if ((key >= VK_PRIOR && key <= VK_DOWN) || key == VK_INSERT || key == VK_DELETE || key == VK_DIVIDE ||
-        key == VK_NUMLOCK || key == VK_RCONTROL || key == VK_RMENU)
-        code |= 1 << 24; /* an extended key */
-    if ((code >> 16) == 0 || GetKeyNameTextA(code, out, size) <= 0) wsprintfA(out, "key %u", key);
-    CharLowerA(out);
-}
-
-/* A key with its modifiers as the menu shows them, like "ctrl + plus". */
-static void comboName(uint32_t key, uint32_t mods, char* out, int size)
-{
-    char name[32];
-    keyName(key, name, sizeof name);
-    wsprintfA(out, "%s%s%s%s", (mods & kKeymodCtrl) ? "ctrl + " : "", (mods & kKeymodShift) ? "shift + " : "",
-              (mods & kKeymodAlt) ? "alt + " : "", name);
-    out[size - 1] = 0;
-}
-
-static int isModifier(uint32_t key)
-{
-    return key == VK_SHIFT || key == VK_CONTROL || key == VK_MENU || (key >= VK_LSHIFT && key <= VK_RMENU) ||
-           key == VK_LWIN || key == VK_RWIN;
-}
-
 /* A row's default, as the hover card shows it. */
 static void rowDefault(int row, char* out, int size)
 {
     const Settings* s = &kDefaults;
     if (row == kRowSlots) wsprintfA(out, "%u", s->slots);
     else if (row == kRowCollapseRows) wsprintfA(out, "%u", s->collapseRows);
-    else if (row == kRowPrev) keyName(s->keyPrev, out, size);
-    else if (row == kRowNext) keyName(s->keyNext, out, size);
-    else if (row == kRowMenuKey) comboName(s->menuKey, s->menuMods, out, size);
+    else if (row == kRowPrev) hmk::keyName(s->keyPrev, out, size);
+    else if (row == kRowNext) hmk::keyName(s->keyNext, out, size);
+    else if (row == kRowMenuKey) hmk::comboName(s->menuKey, s->menuMods, out, size);
     else lstrcpynA(out, *rowFlag(const_cast<Settings*>(s), row) ? "on" : "off", size);
 }
 
@@ -309,47 +262,10 @@ static void hoverCard(const HfDraw* d, const HfInput* in, const char* first, con
                  HF_RGBA(167, 170, 174, 255), 1);
 }
 
-static char g_version[24]; /* version, release date and id from the manifest (menuVersion), "" when unknown */
-static char g_released[24];
-static char g_id[64];
 static float m_wheel; /* render thread, the part of a wheel notch left over on a number row */
 static float m_moveX, m_moveY; /* render thread, how far the menu was dragged from the middle */
 static int m_dragging;         /* being dragged by its title line */
 static float m_grabX, m_grabY; /* the mouse's place when the drag began, less the move */
-
-/* Copies a string field of a small JSON object into out, "" when the object has none. */
-static void jsonText(const char* json, const char* key, char* out, size_t size)
-{
-    char quoted[40];
-    out[0] = 0;
-    snprintf(quoted, sizeof quoted, "\"%s\"", key);
-    const char* v = strstr(json, quoted);
-    if (v != nullptr) v = strchr(v + strlen(quoted), ':');
-    if (v != nullptr) v = strchr(v, '"');
-    if (v == nullptr) return;
-    v++;
-    size_t n = 0;
-    while (v[n] && v[n] != '"' && n < size - 1) n++;
-    memcpy(out, v, n);
-    out[n] = 0;
-}
-
-/* Reads "version", "released" (yyyy-mm-dd) and "id" from the mod's hellforge-mod.json, once at the start. HellForge
- * reads the fields it knows and leaves the others, so "released" can be this mod's own. */
-static void menuVersion()
-{
-    const char* folder = hf->mod_folder(self);
-    if (folder == nullptr) return;
-    char path[1024];
-    wchar_t wide[1024];
-    static char text[4096];
-    int missing = 0;
-    snprintf(path, sizeof path, "%s\\hellforge-mod.json", folder);
-    if (!MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, 1024) || !readText(wide, text, sizeof text, &missing)) return;
-    jsonText(text, "version", g_version, sizeof g_version);
-    jsonText(text, "released", g_released, sizeof g_released);
-    jsonText(text, "id", g_id, sizeof g_id);
-}
 
 /* The crown's hover card, worded for the player's role now. */
 static const char* sharedTitle(const MenuView* v)
@@ -409,24 +325,25 @@ static int menuDraw(void* user, const HfDraw* d, const HfInput* in, float dt)
     const char* cardBody = nullptr;
     int cardLight = 0; /* the first line in the regular face, dimmed */
     char cardText[64];
+    const hmk::Manifest& about = hmk::manifest(); /* version, release date and id, "" when unknown */
     float titleW = d->text_width("more stratagem slots", K(18.0f), HF_FACE_TITLE);
-    float versionW = g_version[0] ? d->text_width(g_version, K(13.0f), HF_FACE_BODY) : 0.0f;
-    float gap = g_version[0] ? K(8.0f) : 0.0f;
+    float versionW = about.version[0] ? d->text_width(about.version, K(13.0f), HF_FACE_BODY) : 0.0f;
+    float gap = about.version[0] ? K(8.0f) : 0.0f;
     float tx = (left + right - titleW - gap - versionW) * 0.5f, ty = top + K(25.0f);
     d->text(tx, ty, "more stratagem slots", K(18.0f), HF_FACE_TITLE, HF_ALIGN_LEFT, kMenuTitle);
-    if (g_id[0] && !m_dragging && isOver(in, tx - K(2.0f), ty - K(11.0f), tx + titleW + K(2.0f), ty + K(11.0f)))
+    if (about.id[0] && !m_dragging && isOver(in, tx - K(2.0f), ty - K(11.0f), tx + titleW + K(2.0f), ty + K(11.0f)))
     {
-        cardFirst = g_id; /* the title's hover card shows the mod's id */
+        cardFirst = about.id; /* the title's hover card shows the mod's id */
         cardLight = 1;
     }
-    if (g_version[0])
+    if (about.version[0])
     {
         float vx = tx + titleW + gap;
-        d->text(vx, ty + K(1.5f), g_version, K(13.0f), HF_FACE_BODY, HF_ALIGN_LEFT, kMenuFaint);
-        if (g_released[0] && !m_dragging &&
+        d->text(vx, ty + K(1.5f), about.version, K(13.0f), HF_FACE_BODY, HF_ALIGN_LEFT, kMenuFaint);
+        if (about.released[0] && !m_dragging &&
             isOver(in, vx - K(2.0f), ty - K(9.0f), vx + versionW + K(2.0f), ty + K(9.0f)))
         {
-            cardFirst = g_released;
+            cardFirst = about.released;
             cardLight = 1;
         }
     }
@@ -437,7 +354,7 @@ static int menuDraw(void* user, const HfDraw* d, const HfInput* in, float dt)
         {
             uint32_t key = in->keys[i];
             if (key == VK_ESCAPE || key == 0 || key > 254 || key == VK_LBUTTON || key == VK_RBUTTON ||
-                key == VK_MBUTTON || key == VK_XBUTTON1 || key == VK_XBUTTON2 || isModifier(key))
+                key == VK_MBUTTON || key == VK_XBUTTON1 || key == VK_XBUTTON2 || hmk::isModifier(key))
                 continue;
             if (key == VK_ADD) key = VK_OEM_PLUS;
             if (key == VK_SUBTRACT) key = VK_OEM_MINUS;
@@ -446,7 +363,7 @@ static int menuDraw(void* user, const HfDraw* d, const HfInput* in, float dt)
             else
             {
                 m_draft.menuKey = key;
-                m_draft.menuMods = modsDown();
+                m_draft.menuMods = hmk::modsDown();
             }
             m_capture = -1;
             break;
@@ -548,15 +465,15 @@ static int menuDraw(void* user, const HfDraw* d, const HfInput* in, float dt)
             if (m_capture == row && row == kRowMenuKey)
             {
                 /* the modifiers held so far, like "ctrl + ..." */
-                uint32_t mods = modsDown();
+                uint32_t mods = hmk::modsDown();
                 if (mods == 0) lstrcpyA(text, "press a key");
                 else
-                    wsprintfA(text, "%s%s%s...", (mods & kKeymodCtrl) ? "ctrl + " : "",
-                              (mods & kKeymodShift) ? "shift + " : "", (mods & kKeymodAlt) ? "alt + " : "");
+                    wsprintfA(text, "%s%s%s...", (mods & hmk::kCtrl) ? "ctrl + " : "",
+                              (mods & hmk::kShift) ? "shift + " : "", (mods & hmk::kAlt) ? "alt + " : "");
             }
             else if (m_capture == row) lstrcpyA(text, "press a key");
-            else if (row == kRowMenuKey) comboName(m_draft.menuKey, m_draft.menuMods, text, sizeof text);
-            else keyName(row == kRowPrev ? m_draft.keyPrev : m_draft.keyNext, text, sizeof text);
+            else if (row == kRowMenuKey) hmk::comboName(m_draft.menuKey, m_draft.menuMods, text, sizeof text);
+            else hmk::keyName(row == kRowPrev ? m_draft.keyPrev : m_draft.keyNext, text, sizeof text);
             if (menuBox(d, in, ctlX, by0, ctlX + ctlW, by1, text, m_capture == row ? 5 : 0))
             {
                 m_capture = m_capture == row ? -1 : row;
@@ -626,18 +543,18 @@ static void menuOpened(void* user, int open)
 
 void addMenu(const HfApi* api, HfMod* mod)
 {
-    if (api->size < offsetof(HfApi, screen_show) + sizeof(void*))
+    if (!HMK_HAS(screen_show))
     {
         api->log(mod, "no settings menu (HellForge without screens over the game): the settings file still works");
         return;
     }
-    menuVersion();
+    hmk::manifest(); /* reads the manifest now, so the menu's draw never does */
     /* no key of its own, menuKeyTick opens and closes it. Static because the docs say only its name is copied. */
     static const HfScreen screen = { sizeof(HfScreen), "More Stratagem Slots settings", 0, HF_SCREEN_MODAL, nullptr,
                                      menuDraw, menuOpened, nullptr };
     g_menuId = api->add_screen(mod, &screen);
     char name[48];
-    comboName(g_own.menuKey, g_own.menuMods, name, sizeof name);
+    hmk::comboName(g_own.menuKey, g_own.menuMods, name, sizeof name);
     if (g_menuId == 0) api->log(mod, "no settings menu (the screen was refused; modloader.log says why)");
     else api->log(mod, "settings menu: %s opens and closes it", name);
 }

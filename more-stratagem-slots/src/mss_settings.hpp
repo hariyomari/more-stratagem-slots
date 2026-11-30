@@ -1,5 +1,6 @@
 #pragma once
 #include "mss.hpp"
+#include "kit/hmk_input.hpp"
 
 namespace mss
 {
@@ -16,20 +17,16 @@ inline uint32_t clamp(uint32_t v, uint32_t lo, uint32_t hi) { return v < lo ? lo
 struct Settings
 {
     uint32_t slots, collapseRows, keyPrev, keyNext, menuKey; /* keys are Windows virtual-key codes */
-    uint32_t menuMods; /* KEYMOD_ bits, held with menu_key */
+    uint32_t menuMods; /* hmk::kCtrl, kShift and kAlt bits, held with menu_key */
     uint8_t collapse, collapseAnimate, wheel, wheelInvert, page_lock, page_added, pageRearm;
     uint8_t unused; /* always 0, there so the struct has no padding and the menu can memcmp two */
 };
-constexpr uint32_t kKeymodCtrl = 1u;
-constexpr uint32_t kKeymodShift = 2u;
-constexpr uint32_t kKeymodAlt = 4u;
-inline const Settings kDefaults = { 8, 2, 'Q', 'E', VK_OEM_PLUS, kKeymodCtrl, 1, 1, 1, 0, 0, 1, 1, 0 };
+inline const Settings kDefaults = { 8, 2, 'Q', 'E', VK_OEM_PLUS, hmk::kCtrl, 1, 1, 1, 0, 0, 1, 1, 0 };
 
 extern Settings g_own;
 extern int g_oldFile;
 
 void clampSettings(Settings* s);
-int readText(const wchar_t* path, char* text, DWORD size, int* missing);
 int writeSettings();
 void loadSettings();
 

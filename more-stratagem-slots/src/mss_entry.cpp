@@ -230,7 +230,7 @@ static void gameLoaded(HfMod* mod, HfEvent event, void* user)
                     "in the list", kParkCode[i].name, kParkCode[i].rva);
             g_parkCode = 0;
         }
-    if (hf_on_game_thread(mod, gameTick, nullptr) != 0)
+    if (!hmk::onTick(gameTick))
     {
         hf->log(mod, "no game-thread update (HellForge too old?): the page keys do nothing; pages still change for a "
                 "stratagem in hand. The hooks go in now");
@@ -251,6 +251,7 @@ extern "C" HF_MOD_EXPORT int hellforge_mod_unload(const HfApi* api, HfMod* mod, 
 
 extern "C" HF_MOD_EXPORT int hellforge_mod_init(const HfApi* api, HfMod* mod)
 {
+    hmk::start(api, mod);
     if (api->version < 13) return 1; /* code_matches needs 13 */
     hf = api;
     self = mod;
@@ -260,12 +261,12 @@ extern "C" HF_MOD_EXPORT int hellforge_mod_init(const HfApi* api, HfMod* mod)
     if (api->on(mod, HF_EVENT_GAME_LOADED, gameLoaded, nullptr) != 0) return 1; /* on: 0 on success */
     /* other players' cards (remoteCards) and the host's settings need the mod channel, which is SDK 16. Done whatever
      * the count, as a player at 4 may follow a host above it. */
-    if (api->size >= offsetof(HfApi, send) + sizeof(void*))
+    if (HMK_HAS(send))
     {
         g_canSend = api->subscribe(mod, HF_ON_MESSAGE, onMessage, nullptr, 0) == 1;
         if (!g_canSend) hf->log(mod, "no messages from the other players: their cards show only their first 4");
     }
-    g_canShare = api->size >= offsetof(HfApi, share_get) + sizeof(void*);
+    g_canShare = HMK_HAS(share_get);
     if (!g_canShare) hf->log(mod, "no shared table (HellForge too old?): in co-op each player keeps their own settings");
     addMenu(api, mod);
     menuPublish(); /* what the menu shows until the first game update */

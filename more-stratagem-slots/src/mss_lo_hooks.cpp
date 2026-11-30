@@ -9,7 +9,7 @@
 #include "mss_lo_remote.hpp"
 #include "mss_lo_focus.hpp"
 #include "mss_mi_pages.hpp"
-#include "mss_mi_label.hpp"
+#include "kit/hmk_input.hpp"
 
 namespace mss
 {
@@ -257,7 +257,7 @@ uint64_t hoverHook(uint8_t* panel, uint64_t unused, uint8_t cursorOff)
         }
         if (!local)
         {
-            int down = gameFocused() && (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+            int down = hmk::gameFocused() && (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
             if (down && !p->clickWas && over) toggleFold(p);
             p->clickWas = down;
         }

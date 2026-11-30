@@ -247,12 +247,4 @@ void listUpdateHook(uint8_t* list, float a, uint32_t b, float c)
     }
 }
 
-int gameFocused()
-{
-    DWORD pid = 0;
-    HWND window = GetForegroundWindow();
-    if (window != nullptr) GetWindowThreadProcessId(window, &pid);
-    return pid == GetCurrentProcessId();
-}
-
 } // namespace mss
