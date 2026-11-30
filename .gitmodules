@@ -1,3 +1,3 @@
 [submodule "more-stratagem-slots/src/mod-kit"]
 	path = more-stratagem-slots/src/mod-kit
-	url = git@github.com:hariyomari/hellforge-mod-kit.git
+	url = https://github.com/hariyomari/hariyomari-mod-kit.git
