@@ -62,6 +62,13 @@ echo "building the host, the baseline ($ref) and the working tree"
     "$(cygpath -m "$root/tests/host/host.cpp")" -o host.exe -lshell32) || { echo "the host did not build" >&2; exit 2; }
 mkdir "$temp/tree" "$temp/runs" || exit 2
 git -C "$root" archive "$ref" "$mod" | tar -x -C "$temp/tree" || { echo "no baseline tree at $ref" >&2; exit 2; }
+# git archive leaves a submodule's files out, so the kit comes from its own repository at the commit the ref records
+kit=$(git -C "$root" ls-tree "$ref" "$mod/src/kit" | awk '$2 == "commit" { print $3 }')
+if [ -n "$kit" ]; then
+    mkdir -p "$temp/tree/$mod/src/kit" || exit 2
+    git -C "$root/$mod/src/kit" archive "$kit" | tar -x -C "$temp/tree/$mod/src/kit" ||
+        { echo "the kit's commit $kit is not in $mod/src/kit" >&2; exit 2; }
+fi
 build_mod "$temp/tree/$mod" "$temp/base" || { echo "the baseline did not build" >&2; exit 2; }
 build_mod "$source" "$temp/work" || { echo "the working tree did not build" >&2; exit 2; }
 
