@@ -8,7 +8,6 @@ namespace mss
 
 extern int g_ticking;
 extern int g_codeChecked;
-extern volatile LONG g_inGame;
 
 int isInGame();
 void applySettings(int start);

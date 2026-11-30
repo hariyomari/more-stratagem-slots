@@ -8,6 +8,7 @@
 #include "mss_host.hpp"
 #include "mss_menu.hpp"
 #include "mss_entry.hpp"
+#include "mod-kit/hmk_page.hpp"
 
 namespace mss
 {
@@ -17,7 +18,6 @@ namespace mss
  * The count goes above 4 only if the loadout screen's code is known, and its hooks go in the first time it does. */
 int g_ticking; /* gameTick is registered */
 int g_codeChecked; /* gameLoaded checked the game's code */
-volatile LONG g_inGame; /* a mission or its loading, set by gameTick */
 
 int isInGame()
 {
@@ -83,8 +83,7 @@ int setCount(uint32_t slots)
 void settingsTick()
 {
     static ULONGLONG synced;
-    InterlockedExchange(&g_inGame, isInGame());
-    menuKeyTick();
+    hmk::page::inGame(isInGame() != 0); /* the kit's tick has watched the menu's key by now */
     Settings asked;
     int apply = menuTake(&asked);
     if (apply)
