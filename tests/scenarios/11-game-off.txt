@@ -2,13 +2,13 @@
 # but its game-thread update runs from the start, so the settings menu opens and Apply saves.
 load 1
 event game_loaded
-tap ctrl plus
+tap insert
 frame
 
 # A change, applied: the file is written at the next update.
 quiet on
-click 1197 385.42
-click 1106 764.58
+click 1182.82 394.67
+click 1097.26 751.14
 quiet off
 tick
 frame
@@ -21,5 +21,5 @@ time +250
 tick
 
 # The menu closes with its keys.
-tap ctrl plus
+tap insert
 frame

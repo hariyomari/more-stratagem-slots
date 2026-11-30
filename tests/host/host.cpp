@@ -919,6 +919,16 @@ static void AddMod(const char* dll)
         WriteAll(copy, json, size);
         free(json);
     }
+    /* the kit's own manifest, beside HellForge's */
+    snprintf(manifest, sizeof manifest, "%.*s\\hmk-mod.json", (int)(slash - mod->dll_path), mod->dll_path);
+    json = ReadAll(manifest, &size);
+    if (json != NULL)
+    {
+        char copy[PATH_BYTES];
+        snprintf(copy, sizeof copy, "%s\\hmk-mod.json", mod->folder);
+        WriteAll(copy, json, size);
+        free(json);
+    }
     g_mod_count++;
 }
 

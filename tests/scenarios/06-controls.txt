@@ -2,14 +2,14 @@
 load 1
 game on
 event game_loaded
-tap ctrl plus
+tap insert
 quiet on
 frame
 quiet off
 
 # "+" on stratagem slots. The number changes on the frame of the click. The row's name gets its " *" (changed,
 # not applied) on the frame after.
-mouse 1197 385.42
+mouse 1182.82 394.67
 press
 frame
 release
@@ -19,16 +19,16 @@ frame
 wheel 15
 frame
 quiet on
-click 1197 385.42
+click 1182.82 394.67
 quiet off
 frame
 
 # The wheel works anywhere on the row. 30 notches down stop at 4, where "-" goes dark and takes no click.
-mouse 800 385.42
+mouse 809.57 394.67
 wheel -30
 frame
 quiet on
-click 1115 385.42
+click 1105.73 394.67
 quiet off
 frame
 
@@ -39,39 +39,39 @@ wheel 0.5
 frame
 
 # The wheel off the rows does nothing.
-mouse 800 510.42
+mouse 809.57 512.19
 wheel 3
 frame
 
 # Rows to collapse: "-" is dark at 2, "+" stops at 5.
 quiet on
-click 1115 446.42
-click 1197 446.42
-click 1197 446.42
-click 1197 446.42
-click 1197 446.42
+click 1105.73 452.02
+click 1182.82 452.02
+click 1182.82 452.02
+click 1182.82 452.02
+click 1182.82 452.02
 quiet off
 frame
 
 # An on/off pair: "off" on collapse, "off" again (nothing to change), then "on".
-mouse 1128 415.92
+mouse 1117.95 423.34
 frame
 press
 frame
 release
 frame
 quiet on
-click 1128 415.92
+click 1117.95 423.34
 quiet off
 frame
 quiet on
-click 1184 415.92
+click 1170.6 423.34
 quiet off
 frame
 
 # A key row: a click makes its box wait for a key. A modifier alone or a mouse button is not one. F5 is.
 quiet on
-click 1156 537.42
+click 1144.27 537.57
 quiet off
 frame
 keys shift lbutton
@@ -82,7 +82,7 @@ frame
 
 # The numpad's plus is taken as Plus.
 quiet on
-click 1156 567.92
+click 1144.27 566.25
 quiet off
 keys add
 frame
@@ -90,7 +90,7 @@ frame
 
 # Several keys in one frame: the first that counts is taken.
 quiet on
-click 1156 537.42
+click 1144.27 537.57
 quiet off
 keys ctrl g h
 frame
@@ -99,35 +99,33 @@ frame
 # A click on the waiting box lets it go, a click on another key row moves the wait there, and a click anywhere
 # else ends it.
 quiet on
-click 1156 537.42
-click 1156 537.42
+click 1144.27 537.57
+click 1144.27 537.57
 quiet off
 frame
 quiet on
-click 1156 537.42
-click 1156 567.92
+click 1144.27 537.57
+click 1144.27 566.25
 quiet off
 frame
 quiet on
-click 100 130.42
+click 151.45 154.92
 quiet off
 frame
 
-# While a row waits, the menu's keys do not close the menu (Ctrl+Plus held over an update here).
+# While a row waits, the menu's keys do not close the menu (Insert held over an update here).
 quiet on
-click 1156 537.42
+click 1144.27 537.57
 quiet off
 frame
-key down ctrl
-key down plus
+key down insert
 tick
-key up plus
-key up ctrl
+key up insert
 tick
 frame
 
 # Esc while a row waits: the host closes the menu. Opened again, no row waits, and what was not applied is gone.
 keys esc
 frame
-tap ctrl plus
+tap insert
 frame

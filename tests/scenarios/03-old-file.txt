@@ -18,13 +18,13 @@ file Local\hariyomari\more-stratagem-slots.ini
 # The menu shows a note about the old file under its rows, and is taller by it.
 game on
 event game_loaded
-tap ctrl plus
+tap insert
 frame
 
 # A change applied in the menu is saved, with the note still at the file's top.
 quiet on
-click 1184 607.42
-click 1106 816.58
+click 1170.6 603.39
+click 1097.26 800.03
 quiet off
 tick
 frame
@@ -54,8 +54,8 @@ event game_loaded
 tap f9
 frame
 quiet on
-click 1128 659.42
-click 1106 764.58
+click 1117.95 652.28
+click 1097.26 751.14
 quiet off
 tick
 file Local\hariyomari\more-stratagem-slots.ini

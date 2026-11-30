@@ -3,13 +3,13 @@
 load 1
 game on
 event game_loaded
-tap ctrl plus
+tap insert
 quiet on
 frame
 quiet off
 unload 1
 frame
-tap ctrl plus
+tap insert
 tick
 frame
 event game_loaded

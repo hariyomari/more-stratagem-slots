@@ -5,7 +5,7 @@
 load 1
 event game_loaded
 tick
-tap ctrl plus
+tap insert
 frame
 
 # A second mod starts while the menu is open: the list slides out with both.
@@ -17,52 +17,50 @@ quiet off
 frame
 
 # Only the host watches the key. One press closes the one screen, and the next opens it with the list out at once.
-tap ctrl plus
+tap insert
 frame
 frame
-tap ctrl plus
+tap insert
 frame
 
 # The other mod's entry: its page is drawn in the host's screen, with its own version on the title line and its id
 # in the title's hover card.
-mouse 580 425
+mouse 602.74 443.98
 press
 frame
 release
 frame
-mouse 900 317.7
+mouse 903.59 331
 frame
 
 # A change on that page is applied and saved by its own mod, at its next update. The host's page keeps its own.
 quiet on
-click 1197 385.42
-click 1106 764.58
+click 1182.82 394.67
+click 1097.26 751.14
 quiet off
 tick
 frame
 quiet on
-click 580 367
+click 602.74 389.45
 quiet off
 frame
 
 # A key row of the other mod's page waits for a key: the host leaves the menu open on its keys.
 quiet on
-click 580 425
-click 1156 537.66
+click 602.74 443.98
+click 1144.27 537.8
 quiet off
-key down ctrl
-key down plus
+key down insert
 tick
-key up plus
-key up ctrl
+key up insert
 tick
 frame
 quiet on
-click 300 300
+click 339.49 314.36
 quiet off
 
 # The other mod's close button closes the host's screen.
-mouse 1178 764.58
+mouse 1164.96 751.14
 press
 frame
 release
@@ -71,12 +69,12 @@ frame
 
 # The host is taken out with the menu open. Its screen closes, and at its next update the other mod hosts: one press
 # opens the menu on its own screen, on its page, with the list closed as it is the only mod.
-tap ctrl plus
+tap insert
 quiet on
 frame
 quiet off
 unload 1
 frame
 tick
-tap ctrl plus
+tap insert
 frame

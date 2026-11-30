@@ -6,7 +6,7 @@ load 2
 load 1
 event game_loaded
 tick 3
-tap ctrl plus
+tap insert
 quiet on
 frame
 quiet off
@@ -15,14 +15,14 @@ quiet off
 drop 2
 frame
 tick 100
-tap ctrl plus
+tap insert
 frame
 tick 17
 
 # At the 120th the other mod hosts and takes the old host's page out of the list. One press opens the menu on its
 # screen, though the old host never said that its screen had closed. It shows its own page, the only one left.
 tick
-tap ctrl plus
+tap insert
 frame
 
 # The other way round: the mod that does not host is gone. Its page stays in the list until the host has counted 120
@@ -33,10 +33,10 @@ load 1
 load 2
 event game_loaded
 tick
-tap ctrl plus
+tap insert
 quiet on
 frame
-click 580 425
+click 602.74 443.98
 quiet off
 frame
 drop 2

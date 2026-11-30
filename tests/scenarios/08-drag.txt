@@ -2,86 +2,86 @@
 load 1
 game on
 event game_loaded
-tap ctrl plus
+tap insert
 quiet on
 frame
 quiet off
 
 # A press on the title line, left of the title. The menu follows the mouse from the next frame.
-mouse 750 310.42
+mouse 762.56 324.16
 press
 frame
-mouse 850 360.42
+mouse 856.58 371.16
 frame
 
 # The mouse far off the screen: the menu stops at the screen's edge. Let go there.
-mouse 5000 5000
+mouse 4758.29 4733.16
 frame
 release
 frame
 
 # At the bottom right corner a hover card has no room right of the mouse or under it: it goes left and up.
-mouse 1700 1008.6
+mouse 1655.73 980.56
 frame
 
 # Back to the middle by the title's text (no hover card while dragging), then 100 right and 50 down.
 quiet on
-mouse 1600 605.84
+mouse 1561.71 601.9
 press
 frame
-mouse 909 317.42
+mouse 912.05 330.74
 frame
 release
 frame
-mouse 900 317.42
+mouse 903.59 330.74
 press
 frame
 quiet off
-mouse 1000 367.42
+mouse 997.61 377.75
 frame
 release
 frame
 
 # A press on a row's name, then on the number's box, then on a dark button (apply), each followed by a move:
 # the menu stays.
-mouse 900 435.42
+mouse 903.59 441.68
 press
 frame
-mouse 700 330.42
+mouse 715.56 342.96
 frame
 release
 frame
-mouse 1256 435.42
+mouse 1238.29 441.68
 press
 frame
-mouse 700 330.42
+mouse 715.56 342.96
 frame
 release
 frame
-mouse 1206 814.58
+mouse 1191.28 798.15
 press
 frame
-mouse 700 330.42
+mouse 715.56 342.96
 frame
 release
 frame
 
 # A group's line and the footer between the legend and the buttons do drag it.
 quiet on
-mouse 900 560.42
+mouse 903.59 559.2
 press
 frame
-mouse 900 570.42
+mouse 903.59 568.6
 frame
 release
 frame
 quiet off
 frame
 quiet on
-mouse 1000 824.58
+mouse 997.61 807.55
 press
 frame
-mouse 1000 804.58
+mouse 997.61 788.75
 frame
 release
 frame
@@ -89,8 +89,8 @@ quiet off
 frame
 
 # Closed and opened again, the menu is where it was left.
-tap ctrl plus
+tap insert
 frame
 frame
-tap ctrl plus
+tap insert
 frame

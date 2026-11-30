@@ -3,23 +3,23 @@
 load 1
 game on
 event game_loaded
-tap ctrl plus
+tap insert
 quiet on
 frame
 
 # Changes to a number, an on/off pair and a page key: slots 12, page lock on, F5.
-mouse 800 385.42
+mouse 809.57 394.67
 wheel 4
 frame
-click 1184 659.42
-click 1156 537.42
+click 1170.6 652.28
+click 1144.27 537.57
 keys f5
 frame
 quiet off
 frame
 
 # Apply pressed. Until the game's update takes it, the button is dark and the marks stay.
-mouse 1106 764.58
+mouse 1097.26 751.14
 press
 frame
 release
@@ -39,24 +39,24 @@ quiet off
 frame
 
 # The menu's keys close it.
-tap ctrl plus
+tap insert
 frame
 
 # A new start reads the saved file: the same settings.
 restart
 load 1
 event game_loaded
-tap ctrl plus
+tap insert
 frame
 
 # Defaults: every row back to its default and marked, the button dark. Then Apply.
-mouse 1024 764.58
+mouse 1020.17 751.14
 press
 frame
 release
 frame
 quiet on
-click 1106 764.58
+click 1097.26 751.14
 quiet off
 tick
 frame
@@ -64,9 +64,9 @@ file Local\hariyomari\more-stratagem-slots.ini
 
 # Apply twice before an update: the second press finds the button dark.
 quiet on
-click 1197 385.42
-click 1106 764.58
-click 1106 764.58
+click 1182.82 394.67
+click 1097.26 751.14
+click 1097.26 751.14
 quiet off
 tick 2
 file Local\hariyomari\more-stratagem-slots.ini

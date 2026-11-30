@@ -21,11 +21,11 @@ state ship
 tick 2
 
 # The count goes above 4 from the menu: the loadout screen's hooks go in then.
-tap ctrl plus
+tap insert
 quiet on
 frame
-click 1197 385.42
-click 1106 764.58
+click 1182.82 394.67
+click 1097.26 751.14
 quiet off
 tick
 
@@ -35,9 +35,9 @@ time +250
 tick
 frame
 quiet on
-click 1197 385.42
-click 1184 628.92
-click 1106 764.58
+click 1182.82 394.67
+click 1170.6 623.6
+click 1097.26 751.14
 quiet off
 tick
 time +250

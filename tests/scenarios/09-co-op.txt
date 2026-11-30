@@ -13,28 +13,28 @@ time +250
 tick
 
 # The menu shows both rows as the host's (dimmed, a gold crown, no control to press) and says so in the legend.
-tap ctrl plus
+tap insert
 frame
 
 # The crown's card, and the row's own card, while joined.
-mouse 882 385.42
+mouse 886.67 394.67
 frame
-mouse 800 659.42
+mouse 809.57 652.28
 frame
 
 # The host's rows take no click and no wheel. The player's own rows still do, and Apply saves them: the file
 # keeps the player's own slots and page lock, not the host's.
 quiet on
-click 1197 385.42
-click 1184 659.42
-mouse 800 385.42
+click 1182.82 394.67
+click 1170.6 652.28
+mouse 809.57 394.67
 wheel 3
 frame
-click 1128 598.42
+click 1117.95 594.92
 quiet off
 frame
 quiet on
-click 1106 764.58
+click 1097.26 751.14
 quiet off
 tick
 file Local\hariyomari\more-stratagem-slots.ini
@@ -74,11 +74,11 @@ tick
 time +250
 tick
 frame
-mouse 882 385.42
+mouse 886.67 394.67
 frame
 quiet on
-click 1197 385.42
-click 1106 764.58
+click 1182.82 394.67
+click 1097.26 751.14
 quiet off
 tick
 time +250
@@ -87,9 +87,9 @@ tick
 # The shared table refuses the row: tried again five seconds later.
 share_refuse on
 quiet on
-click 1197 385.42
+click 1182.82 394.67
 frame 130
-click 1106 764.58
+click 1097.26 751.14
 quiet off
 tick
 time +250

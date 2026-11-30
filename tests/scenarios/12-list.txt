@@ -1,20 +1,22 @@
-# The list of mods beside the menu's box. With one mod it starts closed. The arrow at the box's top left opens and
-# closes it.
+# The list of mods beside the menu's box. It starts open, and the arrow at the box's top left closes and opens it.
+# Closed first here.
 load 1
 game on
 event game_loaded
-tap ctrl plus
+tap insert
 quiet on
 frame
+click 728.72 331
+frame 9
 quiet off
 
 # The arrow is lighter under the mouse. A press on it opens the list and does not drag the box.
-mouse 714 317.7
+mouse 728.72 331
 frame
 press
 frame
 release
-mouse 700 300
+mouse 715.56 314.36
 quiet on
 frame 9
 quiet off
@@ -23,31 +25,26 @@ frame
 # The list has the mod, a line, and the menu's own page, "settings menu". An entry that is not chosen is lit under
 # the mouse. A click on it shows its page from the next frame. The box and the list are as tall as that page, and
 # their top stays where it was.
-mouse 580 425
+mouse 602.74 443.98
 frame
 press
 frame
 release
 frame
 
-# A press on the list's header or its body, moved away, drags nothing.
-mouse 560 318
+# A press on the list's empty space drags the box and the list, as one on the box does. Dragged back after.
+mouse 560 650
 press
 frame
-mouse 300 200
+mouse 460 600
 frame
-release
-frame
-mouse 500 468
-press
-frame
-mouse 300 200
+mouse 560 650
 frame
 release
 frame
 
 # The arrow, now "<", closes the list. It slides in under the box's edge over nine frames, its text cut at the edge.
-mouse 714 317.7
+mouse 728.72 331
 press
 frame
 release
@@ -60,15 +57,15 @@ release
 frame 10
 
 # The menu closed and opened again: the list is out at once, as the player left it, on the page that was chosen.
-tap ctrl plus
+tap insert
 quiet on
 frame 2
 quiet off
-tap ctrl plus
+tap insert
 frame
 
 # The mod's page again, by its entry.
-mouse 580 367
+mouse 602.74 389.45
 press
 frame
 release
@@ -76,43 +73,43 @@ frame
 
 # Dragged to the screen's left edge by its title line, the box stops where the list still fits. From there it
 # follows the mouse back at once.
-mouse 800 317.7
+mouse 809.57 331
 press
 frame
-mouse 300 317.7
+mouse 339.49 331
 frame
-mouse 350 317.7
+mouse 386.5 331
 frame
-mouse -2000 317.7
+mouse -1822.91 331
 frame
 release
 frame
 
 # With the list closed the box stays where the drag left it.
 quiet on
-click 245.7 317.7
+click 231 331
 frame 9
 quiet off
 frame
 
 # Dragged on to the edge with the list closed, the box makes room when the list opens. A drag from there follows
 # the mouse at once too.
-mouse 400 317.7
+mouse 433.5 331
 press
 frame
-mouse -2000 317.7
+mouse -1822.91 331
 frame
 release
 frame
 quiet on
-click 23.4 317.7
+click 22 331
 frame 9
 quiet off
 frame
-mouse 400 317.7
+mouse 433.5 331
 press
 frame
-mouse 450 317.7
+mouse 480.51 343.1
 frame
 release
 frame

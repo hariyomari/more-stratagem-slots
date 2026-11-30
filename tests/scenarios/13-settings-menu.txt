@@ -3,26 +3,24 @@
 load 1
 game on
 event game_loaded
-tap ctrl plus
+tap insert
 quiet on
 frame
-click 714 317.7
-frame 9
-click 580 425
+click 602.74 443.98
 quiet off
 frame
 
 # The key's row waits for a key after a click and shows the modifiers as they go down. While it waits, the menu's
-# keys do not close the menu (Ctrl+Plus held over an update here). The key is taken with the modifiers held then.
+# keys do not close the menu (Insert held over an update here). The key is taken with the modifiers held then.
 quiet on
-click 1156 385.56
+click 1144.27 394.8
 quiet off
 frame
 key down ctrl
 frame
-key down plus
+key down insert
 tick
-key up plus
+key up insert
 tick
 key down shift
 frame
@@ -33,7 +31,7 @@ key up ctrl
 frame
 
 # The size: the wheel over its row stops at 160, and "-" is dark at 80. Then 130.
-mouse 800 415.98
+mouse 809.57 423.4
 wheel 60
 frame
 wheel -100
@@ -42,11 +40,11 @@ wheel 50
 frame
 
 # The card of the key's row.
-mouse 800 385.56
+mouse 809.57 394.8
 frame
 
 # Apply. Until the game's update takes it, the menu keeps its keys and its size, and shared.ini is as it was.
-mouse 1106 460.44
+mouse 1097.26 465.2
 press
 frame
 release
@@ -59,7 +57,7 @@ file Local\hariyomari\shared.ini
 frame
 
 # The old keys no longer close the menu. The new ones do.
-tap ctrl plus
+tap insert
 tap ctrl shift k
 frame
 frame
@@ -68,15 +66,13 @@ frame
 restart
 load 1
 event game_loaded
-tap ctrl plus
+tap insert
 tap ctrl shift k
 frame
 
-# Defaults on the menu's own page, then Apply: Ctrl+Plus and 117 again.
+# Defaults on the menu's own page, then Apply: Insert and 110 again.
 quiet on
-click 687 293
-frame 9
-click 540 412
+click 540 424.1
 quiet off
 frame
 mouse 1031.5 451.6
@@ -91,5 +87,5 @@ tick
 frame
 file Local\hariyomari\shared.ini
 tap ctrl shift k
-tap ctrl plus
+tap insert
 frame

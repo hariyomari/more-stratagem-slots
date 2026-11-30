@@ -5,5 +5,5 @@ game on
 event game_loaded
 load 1
 tick
-tap ctrl plus
+tap insert
 frame

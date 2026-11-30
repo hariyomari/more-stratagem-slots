@@ -29,13 +29,13 @@ menu_key = Ctrl+Shift+M
 END
 load 1
 event game_loaded
-tap ctrl plus
+tap insert
 tap ctrl shift m
 frame
 # one change, so that Apply writes the file: eagle rearm on
 quiet on
-click 1184 720.42
-click 1106 764.58
+click 1170.6 709.63
+click 1097.26 751.14
 quiet off
 tick
 file Local\hariyomari\more-stratagem-slots.ini
@@ -84,8 +84,8 @@ event game_loaded
 tap alt minus
 frame
 quiet on
-click 1128 720.42
-click 1106 764.58
+click 1117.95 709.63
+click 1097.26 751.14
 quiet off
 tick
 file Local\hariyomari\more-stratagem-slots.ini
@@ -116,7 +116,7 @@ event game_loaded
 tap shift plus
 frame
 
-# Esc, and a modifier as the key, are not allowed for the menu: Ctrl+Plus again.
+# Esc, and a modifier as the key, are not allowed for the menu: Insert again.
 write Local\hariyomari\shared.ini
 menu_key = Alt+16
 END
@@ -128,5 +128,5 @@ END
 restart
 load 1
 event game_loaded
-tap ctrl plus
+tap insert
 frame

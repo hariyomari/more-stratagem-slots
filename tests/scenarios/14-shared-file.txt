@@ -11,14 +11,14 @@ ls Local\hariyomari
 file Local\hariyomari\shared.ini
 game on
 event game_loaded
-tap ctrl plus
+tap insert
 tap ctrl shift m
 quiet on
 frame
 
 # The mod's file keeps its line until the file is next written. Apply writes it without the line.
-click 1197 385.42
-click 1106 764.58
+click 1182.82 394.67
+click 1097.26 751.14
 quiet off
 file Local\hariyomari\more-stratagem-slots.ini
 tick
@@ -48,27 +48,27 @@ ls Local\hariyomari
 tick
 file Local\hariyomari\shared.ini
 
-# A size over its limit is cut to 160, one under it raised to 80, and one that is no number leaves 117.
+# A size over its limit is cut to 160, one under it raised to 80, and one that is no number leaves 110.
 write Local\hariyomari\shared.ini
 menu_size = 500
 END
 restart
 load 1
-tap ctrl plus
+tap insert
 frame
 write Local\hariyomari\shared.ini
 menu_size = 7
 END
 restart
 load 1
-tap ctrl plus
+tap insert
 frame
 write Local\hariyomari\shared.ini
 menu_size = large
 END
 restart
 load 1
-tap ctrl plus
+tap insert
 frame
 
 # Lines this kit does not know (a newer kit's settings, the player's notes) stay where they are when the menu's
@@ -90,13 +90,11 @@ tap f8
 tap f10
 quiet on
 frame
-click 714 317.7
-frame 9
-click 580 425
-mouse 800 415.98
+click 602.74 443.98
+mouse 809.57 423.4
 wheel 3
 frame
-click 1106 460.44
+click 1097.26 465.2
 quiet off
 tick
 file Local\hariyomari\shared.ini

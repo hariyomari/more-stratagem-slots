@@ -50,6 +50,7 @@ build_mod() {
     (cd "$folder/src" && find . -type f \( -name '*.c' -o -name '*.cpp' \) | LC_ALL=C sort) > "$out/sources.txt"
     [ -s "$out/sources.txt" ] || { echo "no sources under $folder/src" >&2; return 1; }
     cp "$folder/hellforge-mod.json" "$out/" || return 1
+    [ ! -f "$folder/hmk-mod.json" ] || cp "$folder/hmk-mod.json" "$out/" || return 1
     (
         cd "$temp" || exit 1
         src=$(cygpath -m "$folder/src")
@@ -63,7 +64,8 @@ build_mod() {
 # The second mod of tests/scenarios/two, in <out>/second.
 second_mod() {
     mkdir -p "$1/second" && cp "$1/stratagem_slots.dll" "$1/second/second_mod.dll" &&
-        sed -e 's/"id": *"[^"]*"/"id": "hariyomari.second-mod"/' -e 's/"version": *"[^"]*"/"version": "1.2.3"/'             "$1/hellforge-mod.json" > "$1/second/hellforge-mod.json"
+        sed -e 's/"id": *"[^"]*"/"id": "hariyomari.second-mod"/' -e 's/"version": *"[^"]*"/"version": "1.2.3"/'             "$1/hellforge-mod.json" > "$1/second/hellforge-mod.json" &&
+        { [ ! -f "$1/hmk-mod.json" ] || cp "$1/hmk-mod.json" "$1/second/"; }
 }
 
 echo "building the host, the baseline ($ref) and the working tree"
