@@ -5,6 +5,7 @@
 namespace mss
 {
 
+const HfApi* hf;
 HfMod* self;
 uintptr_t game;
 uint32_t g_slots = 8, g_extra = 4; /* the count in force */

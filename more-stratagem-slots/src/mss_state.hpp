@@ -39,8 +39,7 @@ struct Panel
     uint32_t remoteSeen; /* the message count its extra slots were last filled at */
 };
 
-inline const HfApi* hf;
-
+extern const HfApi* hf;
 extern HfMod* self;
 extern uintptr_t game;
 extern uint32_t g_slots, g_extra;

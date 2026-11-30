@@ -9,9 +9,10 @@
  * The settings are read at the start and changed in the game from the settings menu. In co-op slots and page_lock
  * follow the host.
  *
- * Every file includes this header. mss_game has the game's addresses and layouts, mss_state the globals, mss_lo_*
- * the loadout screen and mss_mi_* the mission. The rest hold the exports, the settings and the start. Each .cpp
- * begins with a banner, and other comments name a section by it. Its .hpp declares what the other files use.
+ * Every file includes this header. mss_game has the game's addresses and layouts, mss_game_code the code patterns
+ * the start checks, mss_state the globals, mss_lo_* the loadout screen and mss_mi_* the mission. The rest hold the
+ * exports, the settings and the start. Each .cpp begins with a banner, and other comments name a section by it. Its
+ * .hpp declares what the other files use.
  * kit/ is hariyomari-mod-kit (namespace hmk), the parts this mod shares with others.
  *
  * game.dll 25480438; research and RVAs in research/README.md ("The loadout card"):

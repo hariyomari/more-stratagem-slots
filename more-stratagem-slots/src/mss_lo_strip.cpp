@@ -22,6 +22,7 @@ namespace mss
  * for a node's place, size and alpha, but a tween holds its node until it ends, and the extra slots are not the
  * game's to tear down.
  * Research: research/loadout-fold-findings.md. */
+
 uint8_t* g_commitCard; /* the local card to commit again at its next hover (see "the count's changes on the
                        * local card") */
 

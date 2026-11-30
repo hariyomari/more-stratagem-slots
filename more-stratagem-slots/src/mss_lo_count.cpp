@@ -13,6 +13,7 @@ namespace mss
  * over the bar, or a number typed after a click on the count changes the player's own slots as the settings menu does
  * (saved, then in force), and every card follows at once (recount). Grey during a mission and at 4 or 20, not there
  * while joined. Mouse only, with the keyboard for typing. Made like the strip, from nodes of the game's own. */
+
 volatile LONG64 g_ctlWheelUntil; /* GetTickCount64: the mouse hook takes the wheel for the bar until then */
 volatile LONG g_ctlWheelSteps;   /* + up, - down */
 volatile LONG g_ctlEditing; /* the count is being typed, so the keyboard hook takes every key */

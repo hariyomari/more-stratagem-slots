@@ -58,6 +58,8 @@ int handOf(Hand* hand)
     }
     return 0;
 }
+
+/* The last write to the in-hand record, looked at again an update later (does the game keep it?). */
 HandMoved g_handMoved;
 
 /* Points the in-hand record at row `to`, where its entry is now. Only the local player's record of that type naming

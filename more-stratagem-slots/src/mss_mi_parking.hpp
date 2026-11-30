@@ -33,7 +33,6 @@ extern uint64_t g_viewUntil;
 uint64_t clockNow();
 int callingIn(const uint8_t* entry, uint64_t now);
 
-/* The local player's list row named by the game's in-hand records (kRvaArmedQuery), or -1. */
 constexpr uint32_t kArmedCount = 28u;
 constexpr uint32_t kArmedRecords = 96u;
 constexpr uint32_t kArmedStride = 40u;

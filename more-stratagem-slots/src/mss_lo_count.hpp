@@ -10,6 +10,8 @@ extern volatile LONG g_ctlWheelSteps;
 extern volatile LONG g_ctlEditing;
 extern volatile LONG64 g_ctlEditSeen;
 extern volatile LONG g_ctlClicked;
+
+/* Written by the mod's hook thread (mss_mi_wheel.cpp) and read on the game thread. */
 extern int g_keyboardOk;
 extern SRWLOCK g_typedLock;
 extern uint32_t g_typedKeys[16], g_typedHead, g_typedTail;

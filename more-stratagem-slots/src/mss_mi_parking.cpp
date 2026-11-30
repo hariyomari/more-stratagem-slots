@@ -131,6 +131,7 @@ uint32_t fitPages(const uint8_t* list)
     if (pages >= 2) g_pager.paged = 1;
     return ours - held;
 }
+
 constexpr uint64_t kCallHoldUs = 2000000ull; /* after a call-in ends its row flashes 1.5 s ("activating") */
 
 uint64_t g_viewUntil; /* the HUD rows are logged until then, after a page change */
@@ -149,6 +150,8 @@ int callingIn(const uint8_t* entry, uint64_t now)
     uint64_t end = get64(entry + kEntryCallEnd);
     return now != 0 && end != 0 && now < end + kCallHoldUs;
 }
+
+/* The local player's list row named by the game's in-hand records (kRvaArmedQuery), or -1. */
 int armedRow(const uint8_t** record)
 {
     *record = nullptr;

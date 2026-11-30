@@ -1,6 +1,7 @@
 /* ---- start ------------------------------------------------------------------------------------------------------- */
 #include "mss_entry.hpp"
 #include "mss_game.hpp"
+#include "mss_game_code.hpp"
 #include "mss_state.hpp"
 #include "mss_lo_remote.hpp"
 #include "mss_lo_hooks.hpp"

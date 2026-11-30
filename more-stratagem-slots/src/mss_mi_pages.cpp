@@ -7,6 +7,11 @@
 namespace mss
 {
 
+/* The in-mission list never holds more than 16: the game's own entries (mission stratagems, linked ones like Eagle
+ * Rearm, whatever it adds during the mission) stay in it, and the picks take turns in it a page at a time. A pick's
+ * uses and cooldown live in its own entry, so a pick out of the list keeps them here (its cooldown is an end time: it
+ * runs on). A stratagem in hand stays in the list through a page change (see "the stratagem in hand"). */
+
 Pager g_pager;
 int g_listIsOpen;
 int g_refitting; /* the page change under way is the update's own, not the player's */

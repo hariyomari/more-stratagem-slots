@@ -17,7 +17,6 @@ inline int following() { return !g_pageLock && g_followOk; }
 
 int handOf(Hand* hand);
 
-/* The last write to the in-hand record, looked at again an update later (does the game keep it?). */
 struct HandMoved { int pending; uint32_t type, row; int twin; };
 
 extern HandMoved g_handMoved;
