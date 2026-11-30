@@ -9,7 +9,7 @@
 #include "mss_lo_remote.hpp"
 #include "mss_lo_focus.hpp"
 #include "mss_mi_pages.hpp"
-#include "kit/hmk_input.hpp"
+#include "mod-kit/hmk_input.hpp"
 
 namespace mss
 {

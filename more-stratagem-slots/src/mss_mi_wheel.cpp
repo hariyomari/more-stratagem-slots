@@ -2,7 +2,7 @@
 #include "mss_mi_wheel.hpp"
 #include "mss_state.hpp"
 #include "mss_lo_count.hpp"
-#include "kit/hmk_input.hpp"
+#include "mod-kit/hmk_input.hpp"
 
 namespace mss
 {

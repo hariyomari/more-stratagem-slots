@@ -5,8 +5,8 @@
 #include <iterator>
 #include "mss.hpp"
 #include "mss_game.hpp"
-#include "kit/hmk_input.hpp"
-#include "kit/hmk_settings.hpp"
+#include "mod-kit/hmk_input.hpp"
+#include "mod-kit/hmk_settings.hpp"
 
 namespace mss
 {

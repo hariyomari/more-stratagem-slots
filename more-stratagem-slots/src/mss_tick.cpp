@@ -12,7 +12,7 @@
 #include "mss_exports.hpp"
 #include "mss_apply.hpp"
 #include "mss_entry.hpp"
-#include "kit/hmk_input.hpp"
+#include "mod-kit/hmk_input.hpp"
 
 namespace mss
 {
