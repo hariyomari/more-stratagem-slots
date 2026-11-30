@@ -8,6 +8,6 @@ namespace menu
 
 void publish();
 int take(settings::Settings* out);
-void add(const HfApi* api, HfMod* mod);
+void add();
 
 } // namespace menu

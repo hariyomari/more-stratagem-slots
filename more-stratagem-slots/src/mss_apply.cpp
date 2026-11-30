@@ -41,7 +41,7 @@ namespace globals
 // change only outside a mission and its loading, so the pages play a mission with what they started
 // it with. The rest change at any time. The count goes above 4 only if the loadout screen's code is
 // known, and its hooks go in the first time it does.
-int ticking;     // entry::gameTick is registered
+int ticking;     // entry::gameTick runs, set at the start
 int codeChecked; // entry::gameLoaded checked the game's code
 
 } // namespace globals
@@ -129,7 +129,7 @@ int setCount(uint32_t slots)
 void tick()
 {
     static ULONGLONG synced;
-    hmk::page::inGame(isInGame() != 0); // the kit's tick has watched the menu's key by now
+    hmk::page::inGame(isInGame() != 0);
     Settings asked;
     int apply = menu::take(&asked);
     if (apply)

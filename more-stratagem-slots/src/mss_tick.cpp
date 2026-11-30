@@ -15,6 +15,7 @@
 #include "mss_mi_wheel.hpp"
 #include "mss_state.hpp"
 
+using globals::codeState;
 using globals::eaglesOk;
 using globals::followOk;
 using globals::hfApi;
@@ -39,6 +40,9 @@ using globals::wheelUntil;
 namespace globals
 {
 
+// What entry's gameLoaded found, entry::kCodeOther or kCodeKnown, and 0 until it has ended.
+// Interlocked, as HellForge's watch thread sets it and gameTick reads it.
+LONG codeState;
 int hookTried; // installHooks ran (once)
 int hooked;    // the main hooks are in, so gameTick does its work
 
@@ -48,10 +52,17 @@ namespace entry
 {
 
 // Page keys and the wheel while the list is open. Until the hooks are in it waits for the game to
-// reach the ship, where they go in (see installHooks).
+// reach the ship, where they go in (see installHooks). It runs from the start, so that the settings
+// menu's Apply works with a game whose code isn't this mod's.
 void gameTick()
 {
+    // gameLoaded writes what settings::tick reads, so nothing runs before it has ended
+    const LONG state = InterlockedCompareExchange(&codeState, 0, 0);
+    if (state == 0)
+        return;
     settings::tick(); // the menu's Apply and the host's settings, hooks or not
+    if (state != kCodeKnown)
+        return;
     if (!hooked)
     {
         uint32_t state = hfApi->game_state(hfMod);

@@ -2,7 +2,6 @@
 // settings menu are made from, with every text a setting has.
 #pragma once
 
-#include "mod-kit/hmk_input.hpp"
 #include "mod-kit/hmk_settings.hpp"
 #include "mss.hpp"
 #include "mss_game.hpp"
@@ -19,8 +18,6 @@ struct Settings
     uint32_t collapseRows;
     uint32_t keyPrev; // keys are Windows virtual-key codes
     uint32_t keyNext;
-    uint32_t menuKey;
-    uint32_t menuMods; // hmk::input::kCtrl, kShift and kAlt bits, held with menuKey
     uint8_t collapse;
     uint8_t collapseAnimate;
     uint8_t wheel;
@@ -36,8 +33,6 @@ inline constexpr Settings kDefaults = {
     .collapseRows = 2,
     .keyPrev = 'Q',
     .keyNext = 'E',
-    .menuKey = VK_OEM_PLUS,
-    .menuMods = hmk::input::kCtrl,
     .collapse = 1,
     .collapseAnimate = 1,
     .wheel = 1,
@@ -161,17 +156,6 @@ inline constexpr hmk::settings::Setting kSettings[] = {
         .offset = offsetof(Settings, pageRearm),
         .label = "eagle rearm on every page",
         .tip = "shows eagle rearm on every page once an eagle has spent a use.",
-    },
-    {
-        .key = "menu_key",
-        .kind = hmk::settings::Kind::Combo,
-        .offset = offsetof(Settings, menuKey),
-        .comment =
-            "The keys that open and close the settings menu, a key as for the page keys, F1 to F24, Plus or Minus,\n"
-            "with Ctrl+, Shift+ or Alt+ in front if you like (Ctrl+Plus, Ctrl+Shift+M, F7).",
-        .group = "menu",
-        .label = "settings menu key",
-        .tip = "the key that opens and closes this menu, with or without modifier keys.",
     },
 };
 

@@ -30,8 +30,6 @@ namespace settings
 // What the kit's schema asks of the struct.
 static_assert(sizeof(Settings) <= hmk::settings::kSettingsMax);
 static_assert(std::has_unique_object_representations_v<Settings>, "Settings has padding");
-static_assert(offsetof(Settings, menuMods) == offsetof(Settings, menuKey) + sizeof(uint32_t),
-              "menu_key's modifiers come right after its key");
 
 void clampAll(Settings* s)
 {

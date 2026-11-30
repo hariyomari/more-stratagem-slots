@@ -43,6 +43,7 @@ using game::WidgetSetTypeFn;
 using globals::canSend;
 using globals::canShare;
 using globals::codeChecked;
+using globals::codeState;
 using globals::eaglesOk;
 using globals::extra;
 using globals::foldOn;
@@ -76,14 +77,13 @@ int ballCode;
 int parkCode;
 
 // Checks the game's code and leaves the hooks for the ship (installHooks). Only reads here, so
-// HellForge's watch thread moves on at once.
-void gameLoaded(HfMod* mod, HfEvent event, void* user)
+// HellForge's watch thread moves on at once. True when the code is the one this mod knows and
+// entry::gameTick is there to put the hooks in.
+bool checkCode(HfMod* mod)
 {
-    (void)event;
-    (void)user;
     hfGame = hfApi->module_base("game.dll", nullptr);
     if (hfGame == 0)
-        return;
+        return false;
     for (uint32_t i = 0; i < game::kCodeCount; i++)
         if (!hfApi->code_matches(hfGame + game::kCode[i].rva, game::kCode[i].pattern))
         {
@@ -92,7 +92,7 @@ void gameLoaded(HfMod* mod, HfEvent event, void* user)
                 "the game's %s (0x%X) is not the code this mod knows (another game build?); nothing changed",
                 game::kCode[i].name,
                 game::kCode[i].rva);
-            return;
+            return false;
         }
     // the loadout screen's code is checked whatever the count, as it may go above 4 later
     loadoutCode = 1;
@@ -222,19 +222,27 @@ void gameLoaded(HfMod* mod, HfEvent event, void* user)
                 game::kParkCode[i].rva);
             parkCode = 0;
         }
-    if (!hmk::onTick(entry::gameTick))
+    if (!ticking)
     {
         hfApi->log(
             mod,
             "no game-thread update (HellForge too old?): the page keys do nothing; pages still change for a "
             "stratagem in hand. The hooks go in now");
         entry::installHooks(mod);
-        return;
+        return false;
     }
-    ticking = 1;
     hfApi->log(
         mod,
         "the game's code is the one this mod knows; its hooks go in when the game first reaches the ship");
+    return true;
+}
+
+void gameLoaded(HfMod* mod, HfEvent event, void* user)
+{
+    (void)event;
+    (void)user;
+    // stored last, so entry::gameTick starts with every check done
+    InterlockedExchange(&codeState, checkCode(mod) ? entry::kCodeKnown : entry::kCodeOther);
 }
 
 } // namespace
@@ -474,13 +482,14 @@ void installHooks(HfMod* mod)
 } // namespace entry
 
 // The mod is taken out of the running game or replaced. Stops the wheel's thread, which the API
-// doesn't know about.
+// doesn't know about, and gives the settings menu to another mod.
 extern "C" HF_MOD_EXPORT int hellforge_mod_unload(const HfApi* api, HfMod* mod, uint32_t reason)
 {
     (void)api;
     (void)mod;
     (void)reason;
     wheel::stop();
+    hmk::stop();
     return 0;
 }
 
@@ -495,8 +504,6 @@ extern "C" HF_MOD_EXPORT int hellforge_mod_init(const HfApi* api, HfMod* mod)
     settings::enforce(1);
     if (extra == 0)
         hfApi->log(mod, "slots = 4: the game's loadout screen; pages only for what other mods add");
-    if (api->on(mod, HF_EVENT_GAME_LOADED, gameLoaded, nullptr) != 0)
-        return 1; // on: 0 on success
     // other players' cards (remote::sync) and the host's settings need the mod channel, which is
     // SDK 16. Done whatever the count, as a player at 4 may follow a host above it.
     if (HMK_HAS(send))
@@ -511,8 +518,16 @@ extern "C" HF_MOD_EXPORT int hellforge_mod_init(const HfApi* api, HfMod* mod)
         hfApi->log(
             mod,
             "no shared table (HellForge too old?): in co-op each player keeps their own settings");
-    menu::add(api, mod);
+    menu::add();
     menu::publish(); // what the menu shows until the first game update
-    started = 1;     // the exports answer from here on
+    // Last, as HellForge calls gameLoaded from inside `on` when the game is loaded already, and
+    // entry::gameTick does its work once gameLoaded has ended.
+    ticking = hmk::onTick(entry::gameTick);
+    if (api->on(mod, HF_EVENT_GAME_LOADED, gameLoaded, nullptr) != 0)
+    {
+        hmk::stop(); // the page goes out of the settings menu again
+        return 1;
+    }
+    started = 1; // the exports answer from here on
     return 0;
 }

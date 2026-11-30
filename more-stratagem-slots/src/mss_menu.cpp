@@ -1,7 +1,6 @@
 // ---- the settings menu --------------------------------------------------------------------------
 #include "mss_menu.hpp"
 
-#include "mod-kit/hmk_input.hpp"
 #include "mod-kit/hmk_page.hpp"
 #include "mss_host.hpp"
 #include "mss_settings.hpp"
@@ -17,10 +16,11 @@ using settings::Settings;
 namespace
 {
 
-// The menu is the kit's settings page (hmk::page), a screen over the game (add_screen, SDK 17) with
-// a row for every setting in settings::kSchema and Apply. The kit draws it on HellForge's render
-// thread and watches menu_key on the game thread. Apply hands the page's draft to entry::gameTick
-// (take), and entry::gameTick saves it, applies it and shows the result back (publish).
+// The menu is this mod's page (hmk::page) in the settings menu hariyomari's mods share, a screen
+// over the game (add_screen, SDK 17). The page has a row for every setting in settings::kSchema and
+// Apply. The kit draws it on HellForge's render thread and watches the menu's key on the game
+// thread. Apply hands the page's draft to entry::gameTick (take), and entry::gameTick saves it,
+// applies it and shows the result back (publish).
 const hmk::page::Spec kPage = {
     .schema = &settings::kSchema,
     .title = "more stratagem slots",
@@ -36,14 +36,13 @@ const hmk::page::Spec kPage = {
 namespace menu
 {
 
-// entry::gameTick calls this to refresh what the menu shows and the key that opens it. While
-// joined, the rows of slots and page_lock show the host's.
+// entry::gameTick calls this to refresh what the menu shows. While joined, the rows of slots and
+// page_lock show the host's.
 void publish()
 {
     Settings host = own;
     host.slots = hostSlots;
     host.pageLock = hostLock != 0;
-    hmk::page::hotkey(own.menuKey, own.menuMods);
     hmk::page::publish(&own,
                        &host,
                        {
@@ -59,13 +58,9 @@ int take(Settings* out)
     return hmk::page::take(out);
 }
 
-void add(const HfApi* api, HfMod* mod)
+void add()
 {
-    if (!hmk::page::add(kPage))
-        return; // the kit's log says why
-    char name[48];
-    hmk::input::comboName(own.menuKey, own.menuMods, name, sizeof name);
-    api->log(mod, "settings menu: %s opens and closes it", name);
+    hmk::page::add(kPage); // the kit's log says why when it can't
 }
 
 } // namespace menu
