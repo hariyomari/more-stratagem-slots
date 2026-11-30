@@ -100,6 +100,14 @@ Setting a slot needs nothing from this mod. Call the game's slot setter with slo
 
 ## Building
 
+The kit the mod shares with other mods is a git submodule in `more-stratagem-slots/src/mod-kit`, so clone with submodules:
+
+```sh
+git clone --recurse-submodules https://github.com/hariyomari/more-stratagem-slots
+```
+
+In a clone you already have, run `git submodule update --init`. Without it the `mod-kit` folder is empty and the mod won't build.
+
 HellForge builds the mod from its source when the game starts, so you don't need to build anything to play. To make the release zip yourself, run `scripts\package.bat` (or `scripts/package.sh`) with your HellForge folder:
 
 ```powershell
@@ -107,8 +115,6 @@ HellForge builds the mod from its source when the game starts, so you don't need
 ```
 
 The zip is written to `dist`.
-
-Part of the source is a git submodule, so clone with `git clone --recurse-submodules`, or run `git submodule update --init` in a clone you already have.
 
 ## License
 
