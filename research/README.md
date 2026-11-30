@@ -4,6 +4,11 @@ Notes from building the mod (`more-stratagem-slots/`): a HellForge code mod that
 above four (default 8), for game build 25480438
 (game.dll sha256 2E2C3B7C2500646DADD5F2B4C6E0504DBB7E7896139F64CDDC0D1813C718F51E, HellForge 0.4).
 
+The notes describe the source as it was when each was written. Until 0.4.0 that was one file,
+`more-stratagem-slots/src/stratagem_slots.c`, and a line number or function name given for it is from then. The source
+is now `src/mss_*.cpp`, a file for each part (`src/mss.hpp` has the overview), with what the mod shares with others in
+`src/mod-kit`.
+
 ## Requirements
 
 - The slot count is a setting, not hard-coded: 4 to 20, 8 by default, read from `mods\more-stratagem-slots.ini`.

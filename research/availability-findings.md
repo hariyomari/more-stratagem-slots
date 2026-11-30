@@ -1,6 +1,6 @@
 # When the game shows and takes a list entry
 
-Findings behind 0.1.4's parking (`more-stratagem-slots/src/stratagem_slots.c`, "parking"). Game build 25480438; the
+Findings behind 0.1.4's parking (`more-stratagem-slots/src/mss_mi_parking.cpp`, "parking"). Game build 25480438; the
 addresses are RVAs in game.dll (the 2026-11-13 dump's base is 0x7FFCF6030000). Read from the dump on 2026-11-17, and
 checked in game on HellForge 0.4.0-beta and 0.5.0-nightly.20261116 where it says so.
 

@@ -1,6 +1,6 @@
 # The loadout card's fold strip
 
-Findings behind 0.3.0's fold strip (`more-stratagem-slots/src/stratagem_slots.c`, "the fold strip"). Game build
+Findings behind 0.3.0's fold strip (`more-stratagem-slots/src/mss_lo_strip.cpp`, "the fold strip"). Game build
 25480438; the addresses are RVAs in game.dll (the 2026-11-13 dump's base is 0x7FFCF6030000). Read from the dump on
 2026-11-23, with the mod's session logs where it says so. The strip's first build (a filled bar with "+12" and
 "-12") was run on the 0.5 nightly that day; what that session showed, and what is still to be seen, is at the end.
