@@ -1,0 +1,95 @@
+# The menu's own page, "settings menu", the last entry of the list. It holds the settings of the menu itself, the
+# keys that open it and its size, which are kept in shared.ini for every hariyomari mod.
+load 1
+game on
+event game_loaded
+tap ctrl plus
+quiet on
+frame
+click 714 317.7
+frame 9
+click 580 425
+quiet off
+frame
+
+# The key's row waits for a key after a click and shows the modifiers as they go down. While it waits, the menu's
+# keys do not close the menu (Ctrl+Plus held over an update here). The key is taken with the modifiers held then.
+quiet on
+click 1156 385.56
+quiet off
+frame
+key down ctrl
+frame
+key down plus
+tick
+key up plus
+tick
+key down shift
+frame
+keys k
+frame
+key up shift
+key up ctrl
+frame
+
+# The size: the wheel over its row stops at 160, and "-" is dark at 80. Then 130.
+mouse 800 415.98
+wheel 60
+frame
+wheel -100
+frame
+wheel 50
+frame
+
+# The card of the key's row.
+mouse 800 385.56
+frame
+
+# Apply. Until the game's update takes it, the menu keeps its keys and its size, and shared.ini is as it was.
+mouse 1106 460.44
+press
+frame
+release
+frame
+file Local\hariyomari\shared.ini
+
+# The host's update puts both in force and writes shared.ini. The menu is larger from the next frame.
+tick
+file Local\hariyomari\shared.ini
+frame
+
+# The old keys no longer close the menu. The new ones do.
+tap ctrl plus
+tap ctrl shift k
+frame
+frame
+
+# A new start reads shared.ini: the menu on its new keys and at its size, on the first mod's page.
+restart
+load 1
+event game_loaded
+tap ctrl plus
+tap ctrl shift k
+frame
+
+# Defaults on the menu's own page, then Apply: Ctrl+Plus and 117 again.
+quiet on
+click 687 293
+frame 9
+click 540 412
+quiet off
+frame
+mouse 1031.5 451.6
+press
+frame
+release
+frame
+quiet on
+click 1122.5 451.6
+quiet off
+tick
+frame
+file Local\hariyomari\shared.ini
+tap ctrl shift k
+tap ctrl plus
+frame

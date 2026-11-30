@@ -4,8 +4,11 @@
 #
 #   tests/run.sh [--no-logs] [--extra] [--keep] [baseline ref]
 #
-# The baseline is a git ref (default cfb7d90, release 0.4.0). --no-logs leaves the mod's log lines out of the
+# The baseline is a git ref (default HEAD, so a run shows what the uncommitted changes do). The scenarios follow the
+# menu as it is now, and differ from a baseline with an older menu. --no-logs leaves the mod's log lines out of the
 # comparison. --extra also runs tests/scenarios/extra, which take the mod past the title screen (see ship.txt there).
+# The scenarios in tests/scenarios/two get a second mod as DLL 2: the same build under another file name, with another
+# id and version in its manifest.
 # --keep leaves the temp folder (the DLLs, both transcripts of every scenario and each run's work folder) and prints
 # its path.
 # Exits 0 when every scenario is the same, 1 when one differs or crashes, 2 when something did not build.
@@ -23,7 +26,7 @@ source=${MSS_SOURCE:-$root/$mod}
 logs=1
 extra=0
 keep=0
-ref=cfb7d90
+ref=HEAD
 for arg in "$@"; do
     case $arg in
         --no-logs) logs=0 ;;
@@ -57,6 +60,12 @@ build_mod() {
     )
 }
 
+# The second mod of tests/scenarios/two, in <out>/second.
+second_mod() {
+    mkdir -p "$1/second" && cp "$1/stratagem_slots.dll" "$1/second/second_mod.dll" &&
+        sed -e 's/"id": *"[^"]*"/"id": "hariyomari.second-mod"/' -e 's/"version": *"[^"]*"/"version": "1.2.3"/'             "$1/hellforge-mod.json" > "$1/second/hellforge-mod.json"
+}
+
 echo "building the host, the baseline ($ref) and the working tree"
 (cd "$temp" && "$zig" c++ -std=c++17 -target x86_64-windows-gnu -O1 -Wall -Wno-unused-parameter -I "$sdk" \
     "$(cygpath -m "$root/tests/host/host.cpp")" -o host.exe -lshell32) || { echo "the host did not build" >&2; exit 2; }
@@ -71,18 +80,24 @@ git -C "$root" ls-tree -r "$ref" "$mod/src" | awk '$2 == "commit" { print $3, $4
 done || exit 2
 build_mod "$temp/tree/$mod" "$temp/base" || { echo "the baseline did not build" >&2; exit 2; }
 build_mod "$source" "$temp/work" || { echo "the working tree did not build" >&2; exit 2; }
+second_mod "$temp/base" && second_mod "$temp/work" || { echo "the second mod could not be made" >&2; exit 2; }
 
 # One transcript, in a work folder of its own (the host prints its path as <work>, so the two sides still compare).
 run_one() {
     work=$temp/runs/$(basename "$3" .txt)
     [ ! -e "$work" ] || { echo "$work is there already" >&2; exit 2; }
-    "$temp/host.exe" "$(cygpath -w "$1")" "$(cygpath -w "$work")" "$(cygpath -w "$2/stratagem_slots.dll")" > "$3"
+    set -- "$1" "$2" "$3" "$(cygpath -w "$2/stratagem_slots.dll")"
+    case $1 in */two/*) set -- "$@" "$(cygpath -w "$2/second/second_mod.dll")" ;; esac
+    scenario=$1 out=$3
+    shift 3
+    "$temp/host.exe" "$(cygpath -w "$scenario")" "$(cygpath -w "$work")" "$@" > "$out"
 }
 
 failed=0
-set -- "$root"/tests/scenarios/*.txt
+set -- "$root"/tests/scenarios/*.txt "$root"/tests/scenarios/two/*.txt
 [ "$extra" = 1 ] && set -- "$@" "$root"/tests/scenarios/extra/*.txt
 for scenario in "$@"; do
+    [ -e "$scenario" ] || continue
     name=$(basename "$scenario" .txt)
     run_one "$scenario" "$temp/base" "$temp/$name.base.txt"; base_exit=$?
     run_one "$scenario" "$temp/work" "$temp/$name.work.txt"; work_exit=$?

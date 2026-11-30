@@ -23,19 +23,21 @@ frame
 
 # A change applied in the menu is saved, with the note still at the file's top.
 quiet on
-click 1184 577
-click 1106 847
+click 1184 607.42
+click 1106 816.58
 quiet off
 tick
 frame
 file Local\hariyomari\more-stratagem-slots.ini
 
-# At the next start the old file is read over the new one: what only the new file has stays (page lock, the menu's
-# key), what the old file has wins (slots, the page keys, the wheel).
+# At the next start the old file is read over the new one: what only the new file has stays (page lock), what the
+# old file has wins (slots, the page keys, the wheel). The menu's key is F9 from here on.
 write Local\hariyomari\more-stratagem-slots.ini
 slots = 5
 page_lock = on
 page_wheel = on
+END
+write Local\hariyomari\shared.ini
 menu_key = F9
 END
 restart
@@ -52,8 +54,8 @@ event game_loaded
 tap f9
 frame
 quiet on
-click 1128 629
-click 1106 795
+click 1128 659.42
+click 1106 764.58
 quiet off
 tick
 file Local\hariyomari\more-stratagem-slots.ini

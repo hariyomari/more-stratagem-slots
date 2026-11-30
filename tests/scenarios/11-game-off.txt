@@ -1,0 +1,25 @@
+# The game's code is not the code the mod knows (here it is not there at all). The mod changes nothing in the game,
+# but its game-thread update runs from the start, so the settings menu opens and Apply saves.
+load 1
+event game_loaded
+tap ctrl plus
+frame
+
+# A change, applied: the file is written at the next update.
+quiet on
+click 1197 385.42
+click 1106 764.58
+quiet off
+tick
+frame
+file Local\hariyomari\more-stratagem-slots.ini
+
+# Past the title screen the mod still puts no hooks in.
+state ship
+tick 2
+time +250
+tick
+
+# The menu closes with its keys.
+tap ctrl plus
+frame

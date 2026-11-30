@@ -14,7 +14,9 @@
  *   ls <folder>
  *   load <n>                   loads the n-th DLL and calls hellforge_mod_init
  *   unload <n>                 calls hellforge_mod_unload and revokes what the mod registered (the DLL stays loaded)
+ *   drop <n>                   revokes what the mod registered without calling hellforge_mod_unload
  *   restart                    frees every DLL and forgets what they registered: load then starts them as a new game
+ *                              (the named file mappings the mods made are let go, as when a process ends)
  *   game on|off                whether module_base("game.dll") and code_matches answer
  *   event <name>               game_loaded, network_ready, entities_ready, projectiles_ready, mods_changed, session_end
  *   state <name or number>     none, splash, title, ship, mission, prepare_ship, prepare_mission
@@ -92,6 +94,11 @@ static struct { float x, y, wheel; uint32_t down, pressed, released, keys[16], k
 static int g_quiet;
 static uint32_t g_frame;
 static uint32_t g_images;
+
+#define MAX_MAPPINGS 32
+static HANDLE g_mappings[MAX_MAPPINGS];
+static void* g_views[MAX_MAPPINGS];
+static int g_mapping_count, g_view_count;
 
 /* ---- the transcript ---------------------------------------------------------------------------------------------- */
 
@@ -752,6 +759,39 @@ static HHOOK WINAPI FakeSetWindowsHookExW(int kind, HOOKPROC proc, HINSTANCE mod
 
 static BOOL WINAPI FakeUnhookWindowsHookEx(HHOOK hook) { return TRUE; }
 
+/* File mappings are the real ones, but the host keeps their handles and views: FreeLibrary lets go of neither, and a
+ * mapping with a name would still be there for the next game (restart). The process id in a name is printed as <pid>. */
+static HANDLE WINAPI FakeCreateFileMappingA(HANDLE file, SECURITY_ATTRIBUTES* security, DWORD protect, DWORD size_high,
+                                            DWORD size_low, const char* name)
+{
+    HANDLE mapping = CreateFileMappingA(file, security, protect, size_high, size_low, name);
+    DWORD error = GetLastError();
+    if (mapping != NULL && g_mapping_count < MAX_MAPPINGS) g_mappings[g_mapping_count++] = mapping;
+    char shown[PATH_BYTES], pid[16];
+    snprintf(shown, sizeof shown, "%s", name != NULL ? name : "(no name)");
+    snprintf(pid, sizeof pid, "%lu", GetCurrentProcessId());
+    char* at = strstr(shown, pid);
+    if (at != NULL)
+    {
+        char rest[PATH_BYTES];
+        snprintf(rest, sizeof rest, "%s", at + strlen(pid));
+        snprintf(at, sizeof shown - (size_t)(at - shown), "<pid>%s", rest);
+    }
+    Out(g_calling, "file_mapping: %s %lu bytes -> %s", shown, size_low,
+        mapping == NULL ? "refused" : error == ERROR_ALREADY_EXISTS ? "opened" : "created");
+    SetLastError(error);
+    return mapping;
+}
+
+static void* WINAPI FakeMapViewOfFile(HANDLE mapping, DWORD access, DWORD offset_high, DWORD offset_low, SIZE_T bytes)
+{
+    void* view = MapViewOfFile(mapping, access, offset_high, offset_low, bytes);
+    DWORD error = GetLastError();
+    if (view != NULL && g_view_count < MAX_MAPPINGS) g_views[g_view_count++] = view;
+    SetLastError(error);
+    return view;
+}
+
 static const struct { const char* name; void* fake; int needed; } kImports[] = {
     { "GetAsyncKeyState", (void*)FakeGetAsyncKeyState, 1 },
     { "GetTickCount64", (void*)FakeGetTickCount64, 1 },
@@ -761,6 +801,8 @@ static const struct { const char* name; void* fake; int needed; } kImports[] = {
     { "GetKeyNameTextA", (void*)FakeGetKeyNameTextA, 0 },
     { "SetWindowsHookExW", (void*)FakeSetWindowsHookExW, 0 },
     { "UnhookWindowsHookEx", (void*)FakeUnhookWindowsHookEx, 0 },
+    { "CreateFileMappingA", (void*)FakeCreateFileMappingA, 0 },
+    { "MapViewOfFile", (void*)FakeMapViewOfFile, 0 },
 };
 
 /* Points the DLL's imports of the functions above at the fakes. A DLL that imports neither GetAsyncKeyState nor
@@ -944,6 +986,9 @@ static void Restart(void)
         mod->loaded = mod->gone = 0;
         mod->last_log[0] = 0;
     }
+    for (int i = 0; i < g_view_count; i++) UnmapViewOfFile(g_views[i]);
+    for (int i = 0; i < g_mapping_count; i++) CloseHandle(g_mappings[i]);
+    g_view_count = g_mapping_count = 0;
     g_event_count = g_tick_count = g_screen_count = g_captured = 0;
     memset(g_fired, 0, sizeof g_fired);
     float x = g_pending.x, y = g_pending.y;
@@ -1079,6 +1124,12 @@ static void Run(char* line, char** rest_of_file)
     else if (!strcmp(command, "ls") && words[1] != NULL) PrintFolder(words[1]);
     else if (!strcmp(command, "load")) Load(ModAt(words[1]));
     else if (!strcmp(command, "unload")) Unload(ModAt(words[1]));
+    else if (!strcmp(command, "drop"))
+    {
+        HfMod* mod = ModAt(words[1]);
+        if (!mod->loaded || mod->gone) Fail("DLL %d is not loaded", mod->index);
+        Revoke(mod);
+    }
     else if (!strcmp(command, "restart")) Restart();
     else if (!strcmp(command, "game"))
     {

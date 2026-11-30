@@ -1,0 +1,103 @@
+# shared.ini, the settings every hariyomari mod uses, beside each mod's own file.
+
+# 0.4.0 kept the menu's keys in the mod's own file. With no shared.ini there, that menu_key becomes the menu's at
+# the start, and shared.ini is written with it.
+write Local\hariyomari\more-stratagem-slots.ini
+slots = 6
+menu_key = Ctrl+Shift+M
+END
+load 1
+ls Local\hariyomari
+file Local\hariyomari\shared.ini
+game on
+event game_loaded
+tap ctrl plus
+tap ctrl shift m
+quiet on
+frame
+
+# The mod's file keeps its line until the file is next written. Apply writes it without the line.
+click 1197 385.42
+click 1106 764.58
+quiet off
+file Local\hariyomari\more-stratagem-slots.ini
+tick
+file Local\hariyomari\more-stratagem-slots.ini
+
+# With shared.ini there, a menu_key in a mod's file is no longer read, and the log says so.
+write Local\hariyomari\more-stratagem-slots.ini
+menu_key = F9
+END
+restart
+load 1
+event game_loaded
+tap f9
+tap ctrl shift m
+quiet on
+frame
+quiet off
+
+# A menu_key that is no key seeds nothing: shared.ini is written with the defaults at the first update.
+delete Local\hariyomari\shared.ini
+write Local\hariyomari\more-stratagem-slots.ini
+menu_key = Win+M
+END
+restart
+load 1
+ls Local\hariyomari
+tick
+file Local\hariyomari\shared.ini
+
+# A size over its limit is cut to 160, one under it raised to 80, and one that is no number leaves 117.
+write Local\hariyomari\shared.ini
+menu_size = 500
+END
+restart
+load 1
+tap ctrl plus
+frame
+write Local\hariyomari\shared.ini
+menu_size = 7
+END
+restart
+load 1
+tap ctrl plus
+frame
+write Local\hariyomari\shared.ini
+menu_size = large
+END
+restart
+load 1
+tap ctrl plus
+frame
+
+# Lines this kit does not know (a newer kit's settings, the player's notes) stay where they are when the menu's
+# settings are saved. A key given twice keeps its first line, with the value in force. A setting the file lacks goes
+# at its end. The file has LF line ends, and what is written into it keeps to them.
+write Local\hariyomari\shared.ini lf
+# my notes
+future_setting = 3
+menu_key = F8
+; a note of the other kind
+menu_key = F10
+
+# a newer kit's comment
+newer = on
+END
+restart
+load 1
+tap f8
+tap f10
+quiet on
+frame
+click 714 317.7
+frame 9
+click 580 425
+mouse 800 415.98
+wheel 3
+frame
+click 1106 460.44
+quiet off
+tick
+file Local\hariyomari\shared.ini
+frame

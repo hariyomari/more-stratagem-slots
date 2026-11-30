@@ -1,0 +1,9 @@
+# The mod is set up while the game runs. HellForge answers its wish for the game-loaded event at once, inside its
+# start, so the game's code is checked before the start has ended. The mod's update then runs as after any start:
+# no hook goes in before the ship, and the settings menu opens.
+game on
+event game_loaded
+load 1
+tick
+tap ctrl plus
+frame

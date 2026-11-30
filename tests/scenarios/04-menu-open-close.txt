@@ -1,10 +1,5 @@
 # The settings menu: opened with Ctrl+Plus, every row drawn, closed with the key, the close button and Esc.
 load 1
-
-# Before the game's code matched there is no game-thread update, so the keys do nothing.
-tap ctrl plus
-frame
-
 game on
 event game_loaded
 
@@ -38,7 +33,7 @@ focus on
 tick
 
 # The close button: lit under the mouse, then pressed.
-mouse 1178 795
+mouse 1178 764.58
 frame
 press
 frame

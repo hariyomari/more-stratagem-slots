@@ -24,8 +24,8 @@ tick 2
 tap ctrl plus
 quiet on
 frame
-click 1197 355
-click 1106 795
+click 1197 385.42
+click 1106 764.58
 quiet off
 tick
 
@@ -35,9 +35,9 @@ time +250
 tick
 frame
 quiet on
-click 1197 355
-click 1184 598.5
-click 1106 795
+click 1197 385.42
+click 1184 628.92
+click 1106 764.58
 quiet off
 tick
 time +250

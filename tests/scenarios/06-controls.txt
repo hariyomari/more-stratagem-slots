@@ -9,7 +9,7 @@ quiet off
 
 # "+" on stratagem slots. The number changes on the frame of the click. The row's name gets its " *" (changed,
 # not applied) on the frame after.
-mouse 1197 355
+mouse 1197 385.42
 press
 frame
 release
@@ -19,16 +19,16 @@ frame
 wheel 15
 frame
 quiet on
-click 1197 355
+click 1197 385.42
 quiet off
 frame
 
 # The wheel works anywhere on the row. 30 notches down stop at 4, where "-" goes dark and takes no click.
-mouse 800 355
+mouse 800 385.42
 wheel -30
 frame
 quiet on
-click 1115 355
+click 1115 385.42
 quiet off
 frame
 
@@ -39,39 +39,39 @@ wheel 0.5
 frame
 
 # The wheel off the rows does nothing.
-mouse 800 480
+mouse 800 510.42
 wheel 3
 frame
 
 # Rows to collapse: "-" is dark at 2, "+" stops at 5.
 quiet on
-click 1115 416
-click 1197 416
-click 1197 416
-click 1197 416
-click 1197 416
+click 1115 446.42
+click 1197 446.42
+click 1197 446.42
+click 1197 446.42
+click 1197 446.42
 quiet off
 frame
 
 # An on/off pair: "off" on collapse, "off" again (nothing to change), then "on".
-mouse 1128 385.5
+mouse 1128 415.92
 frame
 press
 frame
 release
 frame
 quiet on
-click 1128 385.5
+click 1128 415.92
 quiet off
 frame
 quiet on
-click 1184 385.5
+click 1184 415.92
 quiet off
 frame
 
 # A key row: a click makes its box wait for a key. A modifier alone or a mouse button is not one. F5 is.
 quiet on
-click 1156 507
+click 1156 537.42
 quiet off
 frame
 keys shift lbutton
@@ -82,7 +82,7 @@ frame
 
 # The numpad's plus is taken as Plus.
 quiet on
-click 1156 537.5
+click 1156 567.92
 quiet off
 keys add
 frame
@@ -90,7 +90,7 @@ frame
 
 # Several keys in one frame: the first that counts is taken.
 quiet on
-click 1156 507
+click 1156 537.42
 quiet off
 keys ctrl g h
 frame
@@ -99,45 +99,34 @@ frame
 # A click on the waiting box lets it go, a click on another key row moves the wait there, and a click anywhere
 # else ends it.
 quiet on
-click 1156 507
-click 1156 507
+click 1156 537.42
+click 1156 537.42
 quiet off
 frame
 quiet on
-click 1156 507
-click 1156 537.5
+click 1156 537.42
+click 1156 567.92
 quiet off
 frame
 quiet on
-click 100 100
+click 100 130.42
 quiet off
 frame
 
-# The menu key's row shows the modifiers as they go down. While a row waits, the menu's keys do not close the menu
-# (Ctrl+Plus held over an update here). The key is taken with the modifiers held then.
+# While a row waits, the menu's keys do not close the menu (Ctrl+Plus held over an update here).
 quiet on
-click 1156 750.5
+click 1156 537.42
 quiet off
 frame
 key down ctrl
-frame
 key down plus
 tick
 key up plus
-tick
-key down shift
-frame
-keys k
-frame
-key up shift
 key up ctrl
+tick
 frame
 
 # Esc while a row waits: the host closes the menu. Opened again, no row waits, and what was not applied is gone.
-quiet on
-click 1156 507
-quiet off
-frame
 keys esc
 frame
 tap ctrl plus

@@ -8,10 +8,10 @@ frame
 quiet off
 
 # A press on the title line, left of the title. The menu follows the mouse from the next frame.
-mouse 750 280
+mouse 750 310.42
 press
 frame
-mouse 850 330
+mouse 850 360.42
 frame
 
 # The mouse far off the screen: the menu stops at the screen's edge. Let go there.
@@ -21,67 +21,67 @@ release
 frame
 
 # At the bottom right corner a hover card has no room right of the mouse or under it: it goes left and up.
-mouse 1700 1000
+mouse 1700 1008.6
 frame
 
 # Back to the middle by the title's text (no hover card while dragging), then 100 right and 50 down.
 quiet on
-mouse 1600 545
+mouse 1600 605.84
 press
 frame
-mouse 909 287
+mouse 909 317.42
 frame
 release
 frame
-mouse 900 287
+mouse 900 317.42
 press
 frame
 quiet off
-mouse 1000 337
+mouse 1000 367.42
 frame
 release
 frame
 
 # A press on a row's name, then on the number's box, then on a dark button (apply), each followed by a move:
 # the menu stays.
-mouse 900 405
+mouse 900 435.42
 press
 frame
-mouse 700 300
+mouse 700 330.42
 frame
 release
 frame
-mouse 1256 405
+mouse 1256 435.42
 press
 frame
-mouse 700 300
+mouse 700 330.42
 frame
 release
 frame
-mouse 1206 845
+mouse 1206 814.58
 press
 frame
-mouse 700 300
+mouse 700 330.42
 frame
 release
 frame
 
 # A group's line and the footer between the legend and the buttons do drag it.
 quiet on
-mouse 900 530
+mouse 900 560.42
 press
 frame
-mouse 900 540
+mouse 900 570.42
 frame
 release
 frame
 quiet off
 frame
 quiet on
-mouse 1000 855
+mouse 1000 824.58
 press
 frame
-mouse 1000 835
+mouse 1000 804.58
 frame
 release
 frame
