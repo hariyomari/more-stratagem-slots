@@ -1,4 +1,4 @@
-# IDA databases (hundreds of MB to several GB) and working files
+# IDA databases and working files
 *.i64
 *.idb
 *.id0
@@ -28,10 +28,6 @@ CMakeUserPresets.json
 
 # Release archives
 dist/
-
-# Working notes and the throwaway test mod
-HANDOFF.md
-test-mod/
 
 # Private files
 _*
