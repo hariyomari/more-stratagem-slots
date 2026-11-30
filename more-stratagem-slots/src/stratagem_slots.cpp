@@ -26,6 +26,9 @@
 #include "hellforge_mod.h"
 #include "more_stratagem_slots.h" /* the functions other mods call (see "exports") */
 
+namespace mss
+{
+
 #include "mss_game.inc"
 #include "mss_state.inc"
 #include "mss_lo_panels.inc"
@@ -50,3 +53,5 @@
 #include "mss_apply.inc"
 #include "mss_menu.inc"
 #include "mss_entry.inc"
+
+} // namespace mss
