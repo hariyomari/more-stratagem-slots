@@ -1,15 +1,46 @@
-# game binaries and IDA databases
-research/bin/
+# IDA databases (hundreds of MB to several GB) and working files
 *.i64
+*.idb
 *.id0
 *.id1
 *.id2
 *.nam
 *.til
+*.dmp
 
-# working notes and the throwaway test mod
+# Binaries and game files
+*.exe
+*.dll
+*.pdb
+research/bin/
+
+# Build output
+/build/
+/out/
+/cmake-build-*/
+.vs/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.cache/
+compile_commands.json
+CMakeUserPresets.json
+
+# Release archives
+dist/
+
+# Working notes and the throwaway test mod
 HANDOFF.md
 test-mod/
 
-# release zips
-dist/
+# Private files
+_*
+.env
+
+# IDE settings
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
