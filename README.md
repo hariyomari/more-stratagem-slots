@@ -9,9 +9,9 @@ A mod for [HellForge](https://github.com/SkyeShade/HellForge) allowing you to br
 ## Preview
 
 <p>
-  <img src="assets/demo/loadout-fill-folded-12.png" width="264">
-  <img src="assets/demo/loadout-fill-unfolded-12.png" width="264">
-  <img src="assets/demo/loadout-fold-demo-20.gif" width="250">
+  <img src="assets/demo/loadout-fill-folded-12.png" width="273">
+  <img src="assets/demo/loadout-fill-unfolded-12.png" width="267">
+  <img src="assets/demo/loadout-fold-demo-12.gif" width="260">
 </p>
 
 <p>
