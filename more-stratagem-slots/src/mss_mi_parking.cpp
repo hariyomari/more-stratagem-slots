@@ -1,4 +1,4 @@
-/* ---- parking ------------------------------------------------------------------------------------------------------ */
+// ---- parking ------------------------------------------------------------------------------------
 #include "mss_mi_parking.hpp"
 #include "mss_game.hpp"
 #include "mss_state.hpp"
@@ -13,38 +13,42 @@ using globals::pager;
 namespace
 {
 
-constexpr uint64_t kCallHoldUs = 2000000ull; /* after a call-in ends its row flashes 1.5 s ("activating") */
+// after a call-in ends its row flashes 1.5 s ("activating")
+constexpr uint64_t kCallHoldUs = 2000000ull;
 
 } // namespace
 
 namespace parking
 {
 
-/* A mission with many objectives (HellForge's level 11 is two missions in one) starts with all its objectives'
- * stratagems in the list: 11 of the game's own entries, and so 5 rows for the picks. The game shows and takes such an
- * entry only where it can be used (rva::kAvailable: in its objective's area, mostly), and never adds or removes it. So,
- * from game::kParkFrom entries of the game's on, those are parked: taken out of the record at ready-up and kept here with
- * their state, like a pick on another page. The HUD list's update asks the game about each (label::parkAsk). One that can be
- * used goes back in the list after the page's picks, so no pick's row moves, and out again when it can't.
- *
- * Never parked: what a loadout can hold (a level's own stratagem, like level 11's FRV), and the entries the game finds
- * by type by itself or that the player expects on every page: */
+// A mission with many objectives (HellForge's level 11 is two missions in one) starts with all its
+// objectives' stratagems in the list: 11 of the game's own entries, and so 5 rows for the picks.
+// The game shows and takes such an entry only where it can be used (rva::kAvailable: in its
+// objective's area, mostly), and never adds or removes it. So, from game::kParkFrom entries of the
+// game's on, those are parked: taken out of the record at ready-up and kept here with their state,
+// like a pick on another page. The HUD list's update asks the game about each (label::parkAsk). One
+// that can be used goes back in the list after the page's picks, so no pick's row moves, and out
+// again when it can't.
+//
+// Never parked: what a loadout can hold (a level's own stratagem, like level 11's FRV), and the
+// entries the game finds by type by itself or that the player expects on every page:
 int parkable(uint32_t type)
 {
     switch (type)
     {
-    case 124u: /* Reinforce */
-    case 123u: /* (its other kind: 0x66A1440 knows both) */
-    case 145u: /* SOS Beacon */
-    case 33u:  /* Resupply */
-    case 128u: /* Upload Discovery */
-    case 49u:  /* Eagle Rearm: the game starts it by itself when the Eagles are spent */
+    case 124u: // Reinforce
+    case 123u: // (its other kind: 0x66A1440 knows both)
+    case 145u: // SOS Beacon
+    case 33u:  // Resupply
+    case 128u: // Upload Discovery
+    case 49u:  // Eagle Rearm: the game starts it by itself when the Eagles are spent
         return 0;
     }
     return game::stratagemInfo(type) != nullptr && !pages::selectable(type);
 }
 
-/* Sets row[c] to each parked entry's row in the list, or -1, and marks that row taken. Returns how many are in. */
+// Sets row[c] to each parked entry's row in the list, or -1, and marks that row taken. Returns how
+// many are in.
 uint32_t findRows(const uint8_t* list, uint32_t n, uint8_t* taken, int* row)
 {
     uint32_t in = 0;
@@ -62,7 +66,7 @@ uint32_t findRows(const uint8_t* list, uint32_t n, uint8_t* taken, int* row)
     return in;
 }
 
-/* A parked entry is not where the game would have it now (in the list or out of it). */
+// A parked entry is not where the game would have it now (in the list or out of it).
 int pending()
 {
     for (uint32_t c = 0; c < pager.parks; c++)
@@ -75,10 +79,11 @@ int pending()
 namespace pages
 {
 
-/* Counts the pages again from the list as it is now. With page_added, a loadout stratagem added since ready-up (by the
- * mission or another mod) becomes an item after the picks. Anything else added stays on every page. A page is as many
- * items as fit beside the entries that stay, less game::kListSpare rows left free for the next addition. Returns the page's
- * items in the list, without those held from another page. */
+// Counts the pages again from the list as it is now. With page_added, a loadout stratagem added
+// since ready-up (by the mission or another mod) becomes an item after the picks. Anything else
+// added stays on every page. A page is as many items as fit beside the entries that stay, less
+// game::kListSpare rows left free for the next addition. Returns the page's items in the list,
+// without those held from another page.
 uint32_t fit(const uint8_t* list)
 {
     uint32_t n = game::get32(list + game::kLoadoutCount);
@@ -95,7 +100,7 @@ uint32_t fit(const uint8_t* list)
         ours++;
         if (pager.held[k]) held++;
     }
-    /* the parked entries the game would show now get rows whether they are in yet or not */
+    // the parked entries the game would show now get rows whether they are in yet or not
     int parkRow[game::kGameListMax];
     uint32_t parkedIn = parking::findRows(list, n, taken, parkRow), wanted = 0;
     for (uint32_t c = 0; c < pager.parks; c++)
@@ -109,9 +114,10 @@ uint32_t fit(const uint8_t* list)
         uint32_t type = game::get32(e), j = 0, k = 0;
         while (j < pager.fixed && fixedTypes[j] != type) j++;
         if (j < pager.fixed) { fixedTypes[j] = 0xFFFFFFFFu; continue; }
-        pager.paged = 1; /* something was added, so from here on the pages leave rows free */
+        pager.paged = 1; // something was added, so from here on the pages leave rows free
         if (!pageAdded || !selectable(type)) continue;
-        /* an item out of the list and added again (P.S.S. after a change of players) is that item, else a new one */
+        // an item out of the list and added again (P.S.S. after a change of players) is that item,
+        // else a new one
         while (k < pager.items && (pager.shown[k] || pager.gone[k] || game::get32(pager.state[k]) != type)) k++;
         if (k == pager.items)
         {
@@ -129,9 +135,10 @@ uint32_t fit(const uint8_t* list)
         pager.paged = 1;
     }
     uint32_t others = n - ours - parkedIn, room = game::kGameListMax - others;
-    /* a loadout that fits and has had nothing added keeps its one page, with whatever rows are free */
+    // a loadout that fits and has had nothing added keeps its one page, with whatever rows are free
     uint32_t spare = pager.paged ? game::kListSpare : 0;
-    if (wanted > spare) spare = wanted; /* the parked entries shown take the free rows first, then the page's */
+    // the parked entries shown take the free rows first, then the page's
+    if (wanted > spare) spare = wanted;
     uint32_t per = room > spare ? room - spare : 1;
     uint32_t pages = (pager.items + per - 1) / per;
     if (pages == 0) pages = 1;
@@ -154,14 +161,14 @@ uint32_t fit(const uint8_t* list)
 namespace globals
 {
 
-uint64_t viewUntil; /* the HUD rows are logged until then, after a page change */
+uint64_t viewUntil; // the HUD rows are logged until then, after a page change
 
 } // namespace globals
 
 namespace game
 {
 
-/* The game's clock, or 0 (without the Eagles' code, which checks where it is read). */
+// The game's clock, or 0 (without the Eagles' code, which checks where it is read).
 uint64_t clockNow()
 {
     if (!eaglesOk) return 0;
@@ -174,7 +181,7 @@ uint64_t clockNow()
 namespace pages
 {
 
-/* Being called in, or its row still flashing after: its row must keep showing it. */
+// Being called in, or its row still flashing after: its row must keep showing it.
 int callingIn(const uint8_t* entry, uint64_t now)
 {
     uint64_t end = game::get64(entry + game::kEntryCallEnd);
@@ -186,7 +193,7 @@ int callingIn(const uint8_t* entry, uint64_t now)
 namespace hand
 {
 
-/* The local player's list row named by the game's in-hand records (rva::kArmedQuery), or -1. */
+// The local player's list row named by the game's in-hand records (rva::kArmedQuery), or -1.
 int armedRow(const uint8_t** record)
 {
     *record = nullptr;

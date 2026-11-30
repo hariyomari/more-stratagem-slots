@@ -1,4 +1,4 @@
-/* ---- exports ------------------------------------------------------------------------------------------------------ */
+// ---- exports ------------------------------------------------------------------------------------
 #include "mss_exports.hpp"
 #include "mss_game.hpp"
 #include "mss_state.hpp"
@@ -17,7 +17,7 @@ using panels::Panel;
 namespace
 {
 
-/* The page exports answer only while entry::gameTick works the pages. */
+// The page exports answer only while entry::gameTick works the pages.
 int pagesLive()
 {
     if (!started || !pager.active || !pager.checked || !inMission || pager.pages == 0) return 0;
@@ -30,10 +30,10 @@ int pagesLive()
 namespace globals
 {
 
-/* Other mods call these by name, and more_stratagem_slots.h describes them. A new version only adds functions and
- * never changes these. They run on the game thread. */
-volatile LONG pageRequest = -1; /* the page mss_set_page asked for, taken by entry::gameTick */
-int started;                    /* hellforge_mod_init succeeded, so the exports answer */
+// Other mods call these by name, and more_stratagem_slots.h describes them. A new version only adds
+// functions and never changes these. They run on the game thread.
+volatile LONG pageRequest = -1; // the page mss_set_page asked for, taken by entry::gameTick
+int started;                    // hellforge_mod_init succeeded, so the exports answer
 
 } // namespace globals
 
@@ -43,7 +43,8 @@ extern "C" HF_MOD_EXPORT uint32_t mss_slots(void) { return started ? slots : 0; 
 
 extern "C" HF_MOD_EXPORT uint32_t mss_get_slots(const void* card, uint32_t* types, uint32_t capacity)
 {
-    /* a card without extra slots (built at 4, or before the loadout hooks went in) is the game's and isn't read */
+    // a card without extra slots (built at 4, or before the loadout hooks went in) is the game's
+    // and isn't read
     if (!started || card == nullptr || (types == nullptr && capacity != 0)) return 0;
     uint8_t* panel = const_cast<uint8_t*>(static_cast<const uint8_t*>(card)) + game::kCardPanel;
     Panel* p = panels::find(panel);

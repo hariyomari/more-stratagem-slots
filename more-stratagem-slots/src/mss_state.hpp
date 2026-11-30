@@ -8,35 +8,39 @@ namespace panels
 struct Panel
 {
     uint8_t* panel;
-    uint8_t* widgets; /* game::kMaxExtra widgets of game::kWidgetSize, all built. The first `extra` show */
-    uint32_t extra;   /* extra slots shown. recount keeps it at the count in force */
-    uint32_t rows;    /* their rows under the game's four */
-    uint32_t buildExtra; /* the count at its last build. 0 leaves the card the game's until the next build */
-    int built;      /* initialised and linked under the panel since its last build */
-    int failed;     /* not linked, see buildExtras */
-    int focus;      /* the focused extra slot, or -1 */
-    int hover;      /* the extra slot under the mouse, or -1 */
-    int pickRow;    /* the row the picker shows, or -1 */
-    uint8_t* strip; /* the fold strip's nodes (game::kStripBytes, after the game::kMaxExtra widgets) */
-    int stripBuilt; /* made and linked under the panel since its last build */
-    int stripOk;    /* in use, the card has collapse_rows rows or more */
-    float stripPos; /* how far the strip is in, 0 to 1 before easing. It slides down and fades when out of use */
-    LONGLONG stripTick; /* its last step, 0 while it isn't moving */
-    uint8_t* ctl;    /* the count control's nodes (game::kCtlBytes, after the strip) */
-    int ctlOk;       /* made and linked */
-    int ctlShown;    /* shown at the last layout */
-    int ctlHover;    /* the part under the cursor (game::kCtlMinusPart and so on), or -1 */
-    int ctlLooks[3]; /* the colours control::draw last gave each part, or -1 */
-    int synced;      /* syncState ran since its build. Its first run puts the strip in place at once */
-    int folded;      /* the extra rows are hidden. Set at its build and when its strip comes back into use */
-    int clickWas;    /* another player's card: the left button was down at its last hover */
-    int stripFocus;  /* the strip has the focus, so no extra slot has */
+    // game::kMaxExtra widgets of game::kWidgetSize, all built. The first `extra` show
+    uint8_t* widgets;
+    uint32_t extra;   // extra slots shown. recount keeps it at the count in force
+    uint32_t rows;    // their rows under the game's four
+    // the count at its last build. 0 leaves the card the game's until the next build
+    uint32_t buildExtra;
+    int built;      // initialised and linked under the panel since its last build
+    int failed;     // not linked, see buildExtras
+    int focus;      // the focused extra slot, or -1
+    int hover;      // the extra slot under the mouse, or -1
+    int pickRow;    // the row the picker shows, or -1
+    uint8_t* strip; // the fold strip's nodes (game::kStripBytes, after the game::kMaxExtra widgets)
+    int stripBuilt; // made and linked under the panel since its last build
+    int stripOk;    // in use, the card has collapse_rows rows or more
+    // how far the strip is in, 0 to 1 before easing. It slides down and fades when out of use
+    float stripPos;
+    LONGLONG stripTick; // its last step, 0 while it isn't moving
+    uint8_t* ctl;    // the count control's nodes (game::kCtlBytes, after the strip)
+    int ctlOk;       // made and linked
+    int ctlShown;    // shown at the last layout
+    int ctlHover;    // the part under the cursor (game::kCtlMinusPart and so on), or -1
+    int ctlLooks[3]; // the colours control::draw last gave each part, or -1
+    int synced;      // syncState ran since its build. Its first run puts the strip in place at once
+    // the extra rows are hidden. Set at its build and when its strip comes back into use
+    int folded;
+    int clickWas;    // another player's card: the left button was down at its last hover
+    int stripFocus;  // the strip has the focus, so no extra slot has
     int stripHover;
-    uint32_t stripColumn; /* the column the focus came down from, and goes back up to */
-    int stripLook; /* what strip::draw last drew (0 plain, 1 hovered, 2 focused), or -1 */
-    float foldPos; /* how far the extra rows are open, 0 to 1 before easing */
-    LONGLONG foldTick; /* its last step by QueryPerformanceCounter, 0 while it isn't moving */
-    uint32_t remoteSeen; /* the message count its extra slots were last filled at */
+    uint32_t stripColumn; // the column the focus came down from, and goes back up to
+    int stripLook; // what strip::draw last drew (0 plain, 1 hovered, 2 focused), or -1
+    float foldPos; // how far the extra rows are open, 0 to 1 before easing
+    LONGLONG foldTick; // its last step by QueryPerformanceCounter, 0 while it isn't moving
+    uint32_t remoteSeen; // the message count its extra slots were last filled at
 };
 
 } // namespace panels
@@ -205,7 +209,7 @@ extern uint8_t savedEntries[game::kMaxExtra * game::kLoadoutSlot];
 namespace logs
 {
 
-/* Log lines per kind, so a session's log shows the first few of each without filling up. */
+// Log lines per kind, so a session's log shows the first few of each without filling up.
 enum { kBuild, kRefresh, kCommit, kPick, kGuard, kPage, kLabel, kCopy, kEagle, kRows,
        kWheel, kPark, kHand, kHud, kRearm, kFold, kRemote, kSettings, kTrim, kKinds };
 

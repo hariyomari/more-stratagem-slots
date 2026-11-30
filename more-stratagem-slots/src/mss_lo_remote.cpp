@@ -1,4 +1,4 @@
-/* ---- other players' cards ---------------------------------------------------------------------------------------- */
+// ---- other players' cards -----------------------------------------------------------------------
 #include "mss_lo_remote.hpp"
 #include "mss_game.hpp"
 #include "mss_state.hpp"
@@ -14,20 +14,22 @@ using panels::Panel;
 namespace
 {
 
-/* The game sends a player's loadout to the others with its first 4 stratagems only, so another player's card would
- * show its extra slots empty. Each machine sends its own picks 5 and up through HellForge's mod channel (SDK 16), when
- * they change and every kRemoteResendMs while another player's card is shown, so a late joiner gets them too. Only the
- * display changes, the records stay as the game wrote them. */
+// The game sends a player's loadout to the others with its first 4 stratagems only, so another
+// player's card would show its extra slots empty. Each machine sends its own picks 5 and up through
+// HellForge's mod channel (SDK 16), when they change and every kRemoteResendMs while another
+// player's card is shown, so a late joiner gets them too. Only the display changes, the records
+// stay as the game wrote them.
 
-constexpr uint32_t kRemoteMagic = 0x3153534Du; /* "MSS1": a message of picks 5 and up */
-constexpr uint32_t kRemoteMax = 8u;            /* players remembered */
+constexpr uint32_t kRemoteMagic = 0x3153534Du; // "MSS1": a message of picks 5 and up
+constexpr uint32_t kRemoteMax = 8u;            // players remembered
 constexpr uint32_t kRemoteResendMs = 2000u;
-constexpr uint32_t kRemoteSeenMs = 3000u; /* keep sending this long after another player's card was shown */
+// keep sending this long after another player's card was shown
+constexpr uint32_t kRemoteSeenMs = 3000u;
 struct RemoteMessage { uint32_t magic, count, types[game::kMaxExtra]; };
 struct Remote { uint64_t peer; uint32_t count, types[game::kMaxExtra]; };
 Remote remotes[kRemoteMax];
 uint32_t remoteCount, remoteNext;
-uint32_t remoteSerial; /* messages taken in, a card refills when it hasn't seen the latest */
+uint32_t remoteSerial; // messages taken in, a card refills when it hasn't seen the latest
 
 const Remote* findRemote(uint64_t peer)
 {
@@ -42,7 +44,7 @@ const Remote* findRemote(uint64_t peer)
 namespace globals
 {
 
-int canSend;           /* this HellForge has the mod channel */
+int canSend;           // this HellForge has the mod channel
 
 } // namespace globals
 
@@ -72,7 +74,7 @@ void onMessage(HfMod* mod, const HfEventInfo* event, void* user)
         r->peer = m->from;
         r->count = 0xFFFFFFFFu;
     }
-    if (r->count == in.count && memcmp(r->types, in.types, in.count * 4) == 0) return; /* a resend */
+    if (r->count == in.count && memcmp(r->types, in.types, in.count * 4) == 0) return; // a resend
     char list[game::kMaxExtra * 12] = "";
     for (uint32_t k = 0; k < in.count; k++)
     {
@@ -92,11 +94,12 @@ void fillExtras(Panel* p, const uint8_t* loadout)
 {
     uint32_t index[game::kMaxExtra], count = 0, found = 0;
     if (loadout != nullptr) found = panels::extraEntries(loadout, index, &count, p->extra);
-    /* Another player's card shows what they sent, whatever the record holds. The game syncs their record with their
-     * first 4 only, or, to a player who joins later, with the first 16 (so 12 extra: the rest would stay empty). */
+    // Another player's card shows what they sent, whatever the record holds. The game syncs their
+    // record with their first 4 only, or, to a player who joins later, with the first 16 (so 12
+    // extra: the rest would stay empty).
     const Remote* r = findRemote(recordPeer(loadout));
     if (r != nullptr) found = 0;
-    for (uint32_t k = 0; k < game::kMaxExtra; k++) /* past the count stays empty */
+    for (uint32_t k = 0; k < game::kMaxExtra; k++) // past the count stays empty
     {
         uint32_t type = k >= p->extra ? 0 : k < found ? game::get32(loadout + game::kLoadoutSlots + index[k] * game::kLoadoutSlot) :
                         r != nullptr && k < r->count ? r->types[k] : 0;
@@ -111,8 +114,8 @@ void fillExtras(Panel* p, const uint8_t* loadout)
                  r->count < p->extra ? r->count : p->extra);
 }
 
-/* Runs every frame from each card's hover test. Sends the local card's picks when they changed or are due again, and
- * refills another player's card when a message came in since it last filled. */
+// Runs every frame from each card's hover test. Sends the local card's picks when they changed or
+// are due again, and refills another player's card when a message came in since it last filled.
 void sync(Panel* p)
 {
     const uint8_t* loadout = reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(game::get64(p->panel + game::kPanelShown)));
@@ -149,7 +152,8 @@ void sync(Panel* p)
     int changed = out.count != sent.count || memcmp(out.types, sent.types, out.count * 4) != 0;
     if (!changed && ms - lastSent < kRemoteResendMs) return;
     lastSent = ms;
-    if (hfApi->send(hfMod, HF_TO_ALL, &out, 8 + out.count * 4) != 0) return; /* refused (the log says why), tried again */
+    // refused (the log says why), tried again
+    if (hfApi->send(hfMod, HF_TO_ALL, &out, 8 + out.count * 4) != 0) return;
     if (changed) LOG_ONCE(logs::kRemote, "sent this card's picks 5 and up to the other players: %u of them", out.count);
     sent = out;
 }

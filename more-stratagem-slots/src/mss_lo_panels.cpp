@@ -1,4 +1,4 @@
-/* ---- the extra widgets ------------------------------------------------------------------------------------------- */
+// ---- the extra widgets --------------------------------------------------------------------------
 #include "mss_lo_panels.hpp"
 #include "mss_game.hpp"
 #include "mss_state.hpp"
@@ -17,9 +17,10 @@ Panel* find(const uint8_t* panel)
     return nullptr;
 }
 
-/* A full table reuses its oldest entry. That entry's widgets stay allocated, as a panel that still exists may point at
- * them. Every entry has room for game::kMaxExtra widgets (about 75 KB), so a panel that comes back at the same address is
- * built again in the same memory whatever the count is then. */
+// A full table reuses its oldest entry. That entry's widgets stay allocated, as a panel that still
+// exists may point at them. Every entry has room for game::kMaxExtra widgets (about 75 KB), so a
+// panel that comes back at the same address is built again in the same memory whatever the count is
+// then.
 Panel* add(uint8_t* panel)
 {
     Panel* p = find(panel);

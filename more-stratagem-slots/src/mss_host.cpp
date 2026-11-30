@@ -1,4 +1,4 @@
-/* ---- the host's settings ----------------------------------------------------------------------------------------- */
+// ---- the host's settings ------------------------------------------------------------------------
 #include "mss_host.hpp"
 #include "mss_game.hpp"
 #include "mss_state.hpp"
@@ -16,11 +16,11 @@ using globals::role;
 namespace
 {
 
-/* In co-op the host's slots and page_lock are everyone's. The host puts its own in a row of the mod's shared table
- * (SDK 16, where HellForge gives a late joiner every row). A joined player uses the row while it is there, and it never
- * changes their own settings. */
-constexpr uint64_t kHostRowKey = 0x5453484D5353ull; /* "MSSHST" */
-constexpr uint32_t kHostMagic = 0x3148534Du;        /* "MSH1" */
+// In co-op the host's slots and page_lock are everyone's. The host puts its own in a row of the
+// mod's shared table (SDK 16, where HellForge gives a late joiner every row). A joined player uses
+// the row while it is there, and it never changes their own settings.
+constexpr uint64_t kHostRowKey = 0x5453484D5353ull; // "MSSHST"
+constexpr uint32_t kHostMagic = 0x3148534Du;        // "MSH1"
 constexpr uint32_t kShareRetryMs = 5000u;
 struct HostRow { uint32_t magic, slots, page_lock; };
 
@@ -29,8 +29,8 @@ struct HostRow { uint32_t magic, slots, page_lock; };
 namespace globals
 {
 
-int canShare; /* this HellForge has the shared table and the session's role */
-int hostOn;   /* joined with the host's row there, so its settings are in force */
+int canShare; // this HellForge has the shared table and the session's role
+int hostOn;   // joined with the host's row there, so its settings are in force
 uint32_t hostSlots;
 int hostLock;
 uint32_t role = HF_SESSION_SOLO;
@@ -46,7 +46,7 @@ void sync()
     HfSession session;
     memset(&session, 0, sizeof session);
     hfApi->session(hfMod, &session);
-    static HostRow shared; /* the row this machine set as host, for this session version */
+    static HostRow shared; // the row this machine set as host, for this session version
     static uint32_t version = 0xFFFFFFFFu;
     static ULONGLONG refusedAt;
     if (session.version != version || session.role != role)
@@ -76,7 +76,7 @@ void sync()
             }
             else
             {
-                refusedAt = ms; /* the loader's log says why */
+                refusedAt = ms; // the loader's log says why
                 LOG_ONCE(logs::kSettings, "co-op: the shared table refused this machine's settings; tried again in %u s",
                          kShareRetryMs / 1000);
             }

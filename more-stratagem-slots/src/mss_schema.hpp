@@ -1,5 +1,5 @@
-/* The mod's settings as data. The struct, its defaults, and the table the settings file and the settings menu are made
- * from, with every text a setting has. */
+// The mod's settings as data. The struct, its defaults, and the table the settings file and the
+// settings menu are made from, with every text a setting has.
 #pragma once
 #include <cstddef>
 #include <iterator>
@@ -13,17 +13,18 @@ namespace settings
 
 struct Settings
 {
-    uint32_t slots, collapseRows, keyPrev, keyNext, menuKey; /* keys are Windows virtual-key codes */
-    uint32_t menuMods; /* hmk::kCtrl, kShift and kAlt bits, held with menu_key */
+    uint32_t slots, collapseRows, keyPrev, keyNext, menuKey; // keys are Windows virtual-key codes
+    uint32_t menuMods; // hmk::kCtrl, kShift and kAlt bits, held with menu_key
     uint8_t collapse, collapseAnimate, wheel, wheelInvert, pageLock, pageAdded, pageRearm;
-    uint8_t unused; /* always 0, there so the struct has no padding and the menu can memcmp two */
+    uint8_t unused; // always 0, there so the struct has no padding and the menu can memcmp two
 };
 inline constexpr Settings kDefaults = { 8, 2, 'Q', 'E', VK_OEM_PLUS, hmk::input::kCtrl, 1, 1, 1, 0, 0, 1, 1, 0 };
 
-/* A row is a setting, in the order of the file and of the menu. It starts with the key in the file, the kind, the
- * place in Settings, a number's limits and the flags. Then come the file's comment above the key (nullptr when the key
- * shares the comment of the key before it), the menu's group header (nullptr when the row goes under the last one),
- * the menu's row and its hover card. The menu's texts are lower case throughout, as the menu shows them. */
+// A row is a setting, in the order of the file and of the menu. It starts with the key in the file,
+// the kind, the place in Settings, a number's limits and the flags. Then come the file's comment
+// above the key (nullptr when the key shares the comment of the key before it), the menu's group
+// header (nullptr when the row goes under the last one), the menu's row and its hover card. The
+// menu's texts are lower case throughout, as the menu shows them.
 inline constexpr hmk::settings::Setting kSettings[] = {
     { "slots", hmk::settings::Kind::Number, offsetof(Settings, slots), game::kGameSlots, game::kMaxSlots,
       hmk::settings::kHostShared | hmk::settings::kWaitsMission,
@@ -97,9 +98,9 @@ inline constexpr hmk::settings::Setting kSettings[] = {
       "the key that opens and closes this menu, with or without modifier keys." },
 };
 
-/* Settings of older versions, each with what the log says after "was not read: ".
- * page_hold from 0.1 isn't read any more. Every file from then has it on and the pages don't need it.
- * per_row, a setting until 0.3.0, isn't read either. The rows are of four, like the game's own. */
+// Settings of older versions, each with what the log says after "was not read: ".
+// page_hold from 0.1 isn't read any more. Every file from then has it on and the pages don't need
+// it. per_row, a setting until 0.3.0, isn't read either. The rows are of four, like the game's own.
 inline constexpr hmk::settings::Retired kRetired[] = {
     { "page_hold", "pages change at any time now. page_lock = on brings the old behaviour back" },
     { "per_row", "the rows are of four" },

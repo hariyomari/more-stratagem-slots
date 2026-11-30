@@ -1,4 +1,4 @@
-/* ---- start ------------------------------------------------------------------------------------------------------- */
+// ---- start --------------------------------------------------------------------------------------
 #include "mss_entry.hpp"
 #include "mss_game.hpp"
 #include "mss_game_code.hpp"
@@ -66,11 +66,12 @@ using globals::wheelThread;
 namespace
 {
 
-/* Which optional parts' code matched at the game-loaded event. Their hooks go in later, with the rest. */
+// Which optional parts' code matched at the game-loaded event. Their hooks go in later, with the
+// rest.
 int labelCode, eagleCode, followCode, ballCode, parkCode;
 
-/* Checks the game's code and leaves the hooks for the ship (installHooks). Only reads here, so HellForge's watch thread
- * moves on at once. */
+// Checks the game's code and leaves the hooks for the ship (installHooks). Only reads here, so
+// HellForge's watch thread moves on at once.
 void gameLoaded(HfMod* mod, HfEvent event, void* user)
 {
     (void)event; (void)user;
@@ -83,7 +84,7 @@ void gameLoaded(HfMod* mod, HfEvent event, void* user)
                     game::kCode[i].name, game::kCode[i].rva);
             return;
         }
-    /* the loadout screen's code is checked whatever the count, as it may go above 4 later */
+    // the loadout screen's code is checked whatever the count, as it may go above 4 later
     loadoutCode = 1;
     for (uint32_t i = 0; i < game::kLoadoutCodeCount && loadoutCode; i++)
         if (!hfApi->code_matches(hfGame + game::kLoadoutCode[i].rva, game::kLoadoutCode[i].pattern))
@@ -98,7 +99,8 @@ void gameLoaded(HfMod* mod, HfEvent event, void* user)
         hfApi->log(mod, "the game's card commit (0x%X) is not the code this mod knows: a lower count cuts a loadout down at "
                 "the player's next pick", rva::kCommitBroadcast);
     codeChecked = 1;
-    if (!loadoutCode && extra != 0) slots = game::kGameSlots, extra = 0; /* settings::enforce keeps it so */
+    // settings::enforce keeps it so
+    if (!loadoutCode && extra != 0) slots = game::kGameSlots, extra = 0;
     game::widgetInit = reinterpret_cast<WidgetInitFn>(hfGame + rva::kWidgetInit);
     game::widgetSetType = reinterpret_cast<WidgetSetTypeFn>(hfGame + rva::kWidgetSetType);
     game::nodeSetPosition = reinterpret_cast<NodeVec2Fn>(hfGame + rva::kNodeSetPosition);
@@ -135,7 +137,7 @@ void gameLoaded(HfMod* mod, HfEvent event, void* user)
         game::nodeSetColor = reinterpret_cast<NodeSetColorFn>(hfGame + rva::kNodeSetColor);
         game::nodeSetVisible = reinterpret_cast<NodeSetVisibleFn>(hfGame + rva::kNodeSetVisible);
     }
-    /* the fold strip is a box and a rectangle of the game's own, and a text node like the label's */
+    // the fold strip is a box and a rectangle of the game's own, and a text node like the label's
     foldOn = labelCode && hfApi->code_matches(hfGame + rva::kNodeInit, game::kNodeInitCode);
     if (!foldOn)
         hfApi->log(mod, "the game's %s is not the code this mod knows: no fold strip, the loadout card shows every row",
@@ -195,8 +197,9 @@ void gameLoaded(HfMod* mod, HfEvent event, void* user)
 namespace entry
 {
 
-/* The loadout screen's hooks go in with the rest when the count is above 4, else the first time it goes above 4. The
- * commit goes first, so the record keeps its extra slots from the first refresh on. */
+// The loadout screen's hooks go in with the rest when the count is above 4, else the first time it
+// goes above 4. The commit goes first, so the record keeps its extra slots from the first refresh
+// on.
 void installLoadoutHooks(HfMod* mod)
 {
     static const struct { uint32_t rva; void* detour; void** original; } loadoutHooks[] = {
@@ -213,7 +216,7 @@ void installLoadoutHooks(HfMod* mod)
     };
     if (loadoutHooked || !loadoutCode) return;
     ULONGLONG started = GetTickCount64();
-    lateHooks = hooked; /* after the main hooks a loadout screen may be up already */
+    lateHooks = hooked; // after the main hooks a loadout screen may be up already
     for (uint32_t i = 0; i < sizeof loadoutHooks / sizeof loadoutHooks[0]; i++)
         if (hfApi->hook(mod, hfGame + loadoutHooks[i].rva, loadoutHooks[i].detour, loadoutHooks[i].original) != 0)
         {
@@ -224,22 +227,24 @@ void installLoadoutHooks(HfMod* mod)
             return;
         }
     loadoutHooked = 1;
-    if (lateHooks && ticking) wheel::start(); /* for the count control */
+    if (lateHooks && ticking) wheel::start(); // for the count control
     if (lateHooks)
         hfApi->log(mod, "loadout screen hooks in after %u ms (the count went above 4); a loadout screen up now gets its "
                 "extra slots the next time it opens", static_cast<unsigned>(GetTickCount64() - started));
 }
 
-/* Every hook, in one go. Not in the game-loaded event: HellForge sends that event to the mods one after another on its
- * watch thread, beside the game, and only after the last one moves the game's projectile list to where the projectiles
- * mods added are. Each hook takes 30-90 ms (the game's threads are stopped for it), so this mod's took 0.7-2 s there,
- * and on a slow PC the game reached the title screen first and read an added projectile from the old list (issue #7).
- * None of these is needed before the ship: the loadout screen, ready-up and the mission come after it. */
+// Every hook, in one go. Not in the game-loaded event: HellForge sends that event to the mods one
+// after another on its watch thread, beside the game, and only after the last one moves the game's
+// projectile list to where the projectiles mods added are. Each hook takes 30-90 ms (the game's
+// threads are stopped for it), so this mod's took 0.7-2 s there, and on a slow PC the game reached
+// the title screen first and read an added projectile from the old list (issue #7). None of these
+// is needed before the ship: the loadout screen, ready-up and the mission come after it.
 void installHooks(HfMod* mod)
 {
     hookTried = 1;
     ULONGLONG started = GetTickCount64();
-    /* The guards on the game's limit of 16 and the pages first, then, with extra slots, the loadout screen's. */
+    // The guards on the game's limit of 16 and the pages first, then, with extra slots, the loadout
+    // screen's.
     static const struct { uint32_t rva; void* detour; void** original; } hooks[] = {
         { rva::kAugment, reinterpret_cast<void*>(pages::augmentHook), reinterpret_cast<void**>(&original::augment) },
         { rva::kReset, reinterpret_cast<void*>(pages::resetHook), reinterpret_cast<void**>(&original::reset) },
@@ -249,7 +254,8 @@ void installHooks(HfMod* mod)
         { rva::kCopyLoadout, reinterpret_cast<void*>(pages::copyLoadoutHook), reinterpret_cast<void**>(&original::copyLoadout) },
     };
     for (uint32_t i = 0; i < sizeof hooks / sizeof hooks[0]; i++)
-        if (hfApi->hook(mod, hfGame + hooks[i].rva, hooks[i].detour, hooks[i].original) != 0) return; /* the log says why */
+        // the log says why
+        if (hfApi->hook(mod, hfGame + hooks[i].rva, hooks[i].detour, hooks[i].original) != 0) return;
     if (extra != 0) installLoadoutHooks(mod);
     labelOk = labelCode &&
                  hfApi->hook(mod, hfGame + rva::kListUpdate, reinterpret_cast<void*>(label::listUpdateHook),
@@ -266,10 +272,11 @@ void installHooks(HfMod* mod)
         };
         for (uint32_t i = 0; i < sizeof eagleHooks / sizeof eagleHooks[0] && eagles; i++)
             if (hfApi->hook(mod, hfGame + eagleHooks[i].rva, eagleHooks[i].detour, eagleHooks[i].original) != 0)
-                eagles = 0; /* the hooks already made stay, and do nothing without globals::eaglesOk */
+                eagles = 0; // the hooks already made stay, and do nothing without globals::eaglesOk
         eaglesOk = eagles;
     }
-    /* following a stratagem in hand reads the in-hand records the Eagles' code finds, and writes their row */
+    // following a stratagem in hand reads the in-hand records the Eagles' code finds, and writes
+    // their row
     followOk = eaglesOk && followCode;
     if (!followOk && !pageLock)
         hfApi->log(mod, "page_lock = off, but the pages can't follow a stratagem in hand here: they are locked while one is "
@@ -277,10 +284,10 @@ void installHooks(HfMod* mod)
     int ball = followOk && ballCode &&
                hfApi->hook(mod, hfGame + rva::kBallEnded, reinterpret_cast<void*>(hand::ballEndedHook),
                         reinterpret_cast<void**>(&original::ballEnded)) == 0;
-    /* parking asks in the label's hook and tells a loadout's stratagems by the Eagles' table */
+    // parking asks in the label's hook and tells a loadout's stratagems by the Eagles' table
     parkOk = labelOk && eaglesOk && parkCode;
     if (parkOk) game::available = reinterpret_cast<AvailableFn>(hfGame + rva::kAvailable);
-    if (ticking) wheel::start(); /* with page_wheel off there is no thread until it is turned on */
+    if (ticking) wheel::start(); // with page_wheel off there is no thread until it is turned on
     hooked = 1;
     hfApi->log(mod, "ready (hooks in after %u ms): %u stratagem slots%s, fold strip %s, page label %s, Eagles across pages "
             "%s, mouse wheel %s, parking %s, pages %s, thrown stratagem's end %s",
@@ -296,7 +303,8 @@ void installHooks(HfMod* mod)
 
 } // namespace entry
 
-/* The mod is taken out of the running game or replaced. Stops the wheel's thread, which the API doesn't know about. */
+// The mod is taken out of the running game or replaced. Stops the wheel's thread, which the API
+// doesn't know about.
 extern "C" HF_MOD_EXPORT int hellforge_mod_unload(const HfApi* api, HfMod* mod, uint32_t reason)
 {
     (void)api; (void)mod; (void)reason;
@@ -307,15 +315,15 @@ extern "C" HF_MOD_EXPORT int hellforge_mod_unload(const HfApi* api, HfMod* mod, 
 extern "C" HF_MOD_EXPORT int hellforge_mod_init(const HfApi* api, HfMod* mod)
 {
     hmk::start(api, mod);
-    if (api->version < 13) return 1; /* code_matches needs 13 */
+    if (api->version < 13) return 1; // code_matches needs 13
     hfApi = api;
     hfMod = mod;
     settings::load();
     settings::enforce(1);
     if (extra == 0) hfApi->log(mod, "slots = 4: the game's loadout screen; pages only for what other mods add");
-    if (api->on(mod, HF_EVENT_GAME_LOADED, gameLoaded, nullptr) != 0) return 1; /* on: 0 on success */
-    /* other players' cards (remote::sync) and the host's settings need the mod channel, which is SDK 16. Done whatever
-     * the count, as a player at 4 may follow a host above it. */
+    if (api->on(mod, HF_EVENT_GAME_LOADED, gameLoaded, nullptr) != 0) return 1; // on: 0 on success
+    // other players' cards (remote::sync) and the host's settings need the mod channel, which is
+    // SDK 16. Done whatever the count, as a player at 4 may follow a host above it.
     if (HMK_HAS(send))
     {
         canSend = api->subscribe(mod, HF_ON_MESSAGE, remote::onMessage, nullptr, 0) == 1;
@@ -324,7 +332,7 @@ extern "C" HF_MOD_EXPORT int hellforge_mod_init(const HfApi* api, HfMod* mod)
     canShare = HMK_HAS(share_get);
     if (!canShare) hfApi->log(mod, "no shared table (HellForge too old?): in co-op each player keeps their own settings");
     menu::add(api, mod);
-    menu::publish(); /* what the menu shows until the first game update */
-    started = 1; /* the exports answer from here on */
+    menu::publish(); // what the menu shows until the first game update
+    started = 1; // the exports answer from here on
     return 0;
 }

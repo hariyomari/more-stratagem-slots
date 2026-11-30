@@ -1,4 +1,4 @@
-/* ---- every game update ------------------------------------------------------------------------------------------- */
+// ---- every game update --------------------------------------------------------------------------
 #include "mss_mi_update.hpp"
 #include "mss_game.hpp"
 #include "mss_state.hpp"
@@ -13,15 +13,16 @@ using globals::refitting;
 namespace hand
 {
 
-/* Every update, the in-hand record is kept on the row its entry is in, an entry in hand that is out of the list is put
- * in it, and a held entry that is done (not in hand any more, landed and called in) leaves the list again. */
+// Every update, the in-hand record is kept on the row its entry is in, an entry in hand that is out
+// of the list is put in it, and a held entry that is done (not in hand any more, landed and called
+// in) leaves the list again.
 void follow(ULONGLONG ms)
 {
     Hand hand;
-    int inHand = read(&hand); /* also learns the local player's id, for ballEndedHook */
+    int inHand = read(&hand); // also learns the local player's id, for ballEndedHook
     if (handMoved.pending)
     {
-        /* logs whether the game kept the row this mod wrote in the record an update ago */
+        // logs whether the game kept the row this mod wrote in the record an update ago
         handMoved.pending = 0;
         if (!inHand) LOG_ONCE(logs::kHand, "in hand: an update after type %u's record was pointed at row %u, no record is "
                                "there", handMoved.type, handMoved.row + 1);
@@ -35,9 +36,10 @@ void follow(ULONGLONG ms)
     uint32_t n = list != nullptr ? game::get32(list + game::kLoadoutCount) : 0;
     if (list == nullptr || n > game::kGameListMax) return;
 
-    /* The record names a row that holds another entry. Not acted on at once: when the stratagem list opens, the record
-     * shows for one update with the type and row of the last stratagem thrown, before the game clears it or the next
-     * code fills it (seen in game, 0.2.0: that stratagem was put in the list of the page shown, for nothing). */
+    // The record names a row that holds another entry. Not acted on at once: when the stratagem
+    // list opens, the record shows for one update with the type and row of the last stratagem
+    // thrown, before the game clears it or the next code fills it (seen in game, 0.2.0: that
+    // stratagem was put in the list of the page shown, for nothing).
     static uint32_t oddType, oddRow;
     static ULONGLONG oddSince;
     int odd = inHand && !(hand.row < n && pages::entryType(list, hand.row) == hand.type);
@@ -50,9 +52,10 @@ void follow(ULONGLONG ms)
     }
     if (odd && ms - oddSince >= kHandSettleMs)
     {
-        /* Still so, so the list changed between the code and the hand, or in a way this mod did not make. The record
-         * moves to its type's entry, which is put in the list first if it is out. */
-        static ULONGLONG tried; /* the list is not written again every update for an entry that finds no row */
+        // Still so, so the list changed between the code and the hand, or in a way this mod did not
+        // make. The record moves to its type's entry, which is put in the list first if it is out.
+        // the list is not written again every update for an entry that finds no row
+        static ULONGLONG tried;
         static uint32_t saidType, saidRow;
         uint32_t i = 0;
         while (i < n && pages::entryType(list, i) != hand.type) i++;
@@ -108,10 +111,11 @@ void follow(ULONGLONG ms)
 namespace pages
 {
 
-/* 1 while the list is still the mission's, which is when one of the game's entries it went to the mission with
- * (Reinforce, Resupply...) is in it. When the mission ends the game puts the profile's loadout, picks only, in the
- * same list, some seconds before it resets it and while the game's state is still the mission's. Those picks are the
- * pages' own types, so without this check the update takes the list for a page too full and cuts it down to one. */
+// 1 while the list is still the mission's, which is when one of the game's entries it went to the
+// mission with (Reinforce, Resupply...) is in it. When the mission ends the game puts the profile's
+// loadout, picks only, in the same list, some seconds before it resets it and while the game's
+// state is still the mission's. Those picks are the pages' own types, so without this check the
+// update takes the list for a page too full and cuts it down to one.
 int missionList(const uint8_t* list)
 {
     uint32_t n = game::get32(list + game::kLoadoutCount);

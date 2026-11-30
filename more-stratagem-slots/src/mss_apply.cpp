@@ -1,4 +1,4 @@
-/* ---- settings in force ------------------------------------------------------------------------------------------- */
+// ---- settings in force --------------------------------------------------------------------------
 #include "mss_apply.hpp"
 #include "mss_game.hpp"
 #include "mss_state.hpp"
@@ -36,11 +36,12 @@ using globals::wheelOn;
 namespace globals
 {
 
-/* Sets the globals from own and the host's row. Slots, page_lock and page_added, the host's too, change only outside
- * a mission and its loading, so the pages play a mission with what they started it with. The rest change at any time.
- * The count goes above 4 only if the loadout screen's code is known, and its hooks go in the first time it does. */
-int ticking; /* entry::gameTick is registered */
-int codeChecked; /* entry::gameLoaded checked the game's code */
+// Sets the globals from own and the host's row. Slots, page_lock and page_added, the host's too,
+// change only outside a mission and its loading, so the pages play a mission with what they started
+// it with. The rest change at any time. The count goes above 4 only if the loadout screen's code is
+// known, and its hooks go in the first time it does.
+int ticking; // entry::gameTick is registered
+int codeChecked; // entry::gameLoaded checked the game's code
 
 } // namespace globals
 
@@ -65,12 +66,14 @@ void enforce(int start)
     if (s->wheel != wheelOn)
     {
         wheelOn = s->wheel;
-        if (wheelOn && hooked && ticking) wheel::start(); /* off keeps the thread, entry::gameTick stops taking the wheel */
+        // off keeps the thread, entry::gameTick stops taking the wheel
+        if (wheelOn && hooked && ticking) wheel::start();
     }
     if (!start && s->pageRearm != pageRearm)
         LOG_ONCE(logs::kSettings, "page_rearm %s", s->pageRearm ? "on" : "off");
     pageRearm = s->pageRearm;
-    if (!start && isInGame()) return; /* the rest waits for the mission to end, every sync asks again */
+    // the rest waits for the mission to end, every sync asks again
+    if (!start && isInGame()) return;
 
     uint32_t slots = hostOn ? hostSlots : s->slots;
     if (slots > game::kGameSlots && codeChecked && !loadoutCode)
@@ -95,7 +98,8 @@ void enforce(int start)
     pageAdded = s->pageAdded;
 }
 
-/* The count control's change is saved and in force at once, and every open card follows. 1 if it changed. */
+// The count control's change is saved and in force at once, and every open card follows. 1 if it
+// changed.
 int setCount(uint32_t slots)
 {
     if (countLocked() || slots < game::kGameSlots || slots > game::kMaxSlots || slots == own.slots) return 0;
@@ -107,11 +111,12 @@ int setCount(uint32_t slots)
     return 1;
 }
 
-/* Runs every game update. Takes the menu's Apply at once and syncs the host's settings every host::kSyncEveryMs. */
+// Runs every game update. Takes the menu's Apply at once and syncs the host's settings every
+// host::kSyncEveryMs.
 void tick()
 {
     static ULONGLONG synced;
-    hmk::page::inGame(isInGame() != 0); /* the kit's tick has watched the menu's key by now */
+    hmk::page::inGame(isInGame() != 0); // the kit's tick has watched the menu's key by now
     Settings asked;
     int apply = menu::take(&asked);
     if (apply)

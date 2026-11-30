@@ -1,4 +1,4 @@
-/* ---- uses that rearm --------------------------------------------------------------------------------------------- */
+// ---- uses that rearm ----------------------------------------------------------------------------
 #include "mss_mi_rearm.hpp"
 #include "mss_game.hpp"
 #include "mss_state.hpp"
@@ -12,31 +12,37 @@ using globals::pager;
 namespace
 {
 
-/* HellForge 0.5's "rearms after uses" (a stats option, its docs/modding/stats-mods.md): a ticked stratagem's uses go
- * with no cooldown between them, the cooldown starts once they are spent, and when it ends they come back. HellForge
- * hooks the cooldown start too (this mod's detour runs first and calls its): spent, it notes the list row, and its
- * update refills that row after the cooldown, but only while the row holds the same type; a row seen with another
- * type is forgotten. A page change puts other entries in the rows, so a stratagem spent on one page would stay at 0
- * uses. So this mod marks its own entries (picks and parked entries) that are spent when their cooldown starts, and
- * its update gives them their uses at ready-up back once the cooldown has ended, in the list or out of it. A row that
- * kept its entry is refilled by HellForge (its update runs before the mods'), and the mark just goes. The game's own
- * entries stay on every page, so their refill is left to HellForge.
- * Only rva::kCooldown marks: every use starts its cooldown there (research/page-change-findings.md) and it is the one
- * HellForge hooks; rva::kCooldownSystems sets a cooldown without a use.
- * The tick is HellForge's StratagemRearm table (SDK 20's hellforge_components.h: a u32 by stratagem type, 1 ticked),
- * read with get_live when the cooldown starts, since it can change while the game runs. A type HellForge refuses the
- * tick on (Eagles, Eagle Rearm, team cooldowns, mods' stratagems) has no row and counts as not ticked. */
-constexpr uint32_t kRearmSdk = 20u; /* the first SDK whose loader has the table (an older one logs every read of it) */
+// HellForge 0.5's "rearms after uses" (a stats option, its docs/modding/stats-mods.md): a ticked
+// stratagem's uses go with no cooldown between them, the cooldown starts once they are spent, and
+// when it ends they come back. HellForge hooks the cooldown start too (this mod's detour runs first
+// and calls its): spent, it notes the list row, and its update refills that row after the cooldown,
+// but only while the row holds the same type; a row seen with another type is forgotten. A page
+// change puts other entries in the rows, so a stratagem spent on one page would stay at 0 uses. So
+// this mod marks its own entries (picks and parked entries) that are spent when their cooldown
+// starts, and its update gives them their uses at ready-up back once the cooldown has ended, in the
+// list or out of it. A row that kept its entry is refilled by HellForge (its update runs before the
+// mods'), and the mark just goes. The game's own entries stay on every page, so their refill is
+// left to HellForge.
+// Only rva::kCooldown marks: every use starts its cooldown there (research/page-change-findings.md)
+// and it is the one HellForge hooks; rva::kCooldownSystems sets a cooldown without a use.
+// The tick is HellForge's StratagemRearm table (SDK 20's hellforge_components.h: a u32 by stratagem
+// type, 1 ticked), read with get_live when the cooldown starts, since it can change while the game
+// runs. A type HellForge refuses the tick on (Eagles, Eagle Rearm, team cooldowns, mods'
+// stratagems) has no row and counts as not ticked.
+// the first SDK whose loader has the table (an older one logs every read of it)
+constexpr uint32_t kRearmSdk = 20u;
 int rearmsAfterUses(uint32_t type)
 {
-    /* HF_FIELD(StratagemRearm, rearms) spelled out, since SDK 16's hellforge_components.h has no HfStratagemRearm */
+    // HF_FIELD(StratagemRearm, rearms) spelled out, since SDK 16's hellforge_components.h has no
+    // HfStratagemRearm
     static const HfField rearms = { "StratagemRearm", 25480438u, 0, 4, HF_TYPE_U32, __LINE__ };
     HfLiveValue live;
     if (hfApi->version < kRearmSdk) return 0;
     return hfApi->get_live(hfMod, type, &rearms, &live) != 0 && static_cast<uint32_t>(live.now.number) == 1u;
 }
 
-/* Each item's row in the list and each parked entry's, or -1. Matched by type in order, as a page change does. */
+// Each item's row in the list and each parked entry's, or -1. Matched by type in order, as a page
+// change does.
 void findEntries(const uint8_t* list, uint32_t n, int* found, int* parkRow)
 {
     uint8_t taken[game::kGameListMax] = { 0 };
@@ -53,8 +59,8 @@ void findEntries(const uint8_t* list, uint32_t n, int* found, int* parkRow)
     parking::findRows(list, n, taken, parkRow);
 }
 
-/* Returns 1 once the entry is done with, 0 while its cooldown runs. A nullptr entry was used up and left the list.
- * `row` (or -1) and `page` (0 for a parked entry) are for the log. */
+// Returns 1 once the entry is done with, 0 while its cooldown runs. A nullptr entry was used up and
+// left the list. `row` (or -1) and `page` (0 for a parked entry) are for the log.
 int rearmDone(uint8_t* entry, const uint8_t* fresh, int row, uint32_t page, uint64_t now)
 {
     uint32_t type = game::get32(fresh), full = game::get32(fresh + game::kEntryUses);
@@ -86,7 +92,7 @@ int rearmDone(uint8_t* entry, const uint8_t* fresh, int row, uint32_t page, uint
 namespace rearm
 {
 
-/* Runs after the game started a cooldown on the local list's entry `slot`. */
+// Runs after the game started a cooldown on the local list's entry `slot`.
 void markSpent(uint32_t slot)
 {
     const uint8_t* list = pages::localList();
@@ -110,7 +116,8 @@ void markSpent(uint32_t slot)
         return;
     }
     uint32_t full = game::get32(fresh + game::kEntryUses);
-    if (*mark || full == 0) return; /* marked by an earlier call for the same use, or nothing to give back */
+    // marked by an earlier call for the same use, or nothing to give back
+    if (*mark || full == 0) return;
     *mark = 1;
     LOG_ONCE(logs::kRearm, "rearm: type %u in row %u (page %u shown) is spent and rearms after uses: marked, its %u uses "
              "come back when its cooldown ends, in %d ms, wherever it is then", type, slot + 1, pager.page + 1, full,
@@ -133,7 +140,8 @@ void tick()
         if (!pager.rearm[k]) continue;
         uint8_t* entry = found[k] >= 0 ? list + game::kLoadoutSlots + static_cast<uint32_t>(found[k]) * game::kLoadoutSlot :
                          pager.state[k];
-        /* used up, as a page change tells it. In a full list its row was written over and its state is its entry */
+        // used up, as a page change tells it. In a full list its row was written over and its state
+        // is its entry
         if (pager.gone[k] || (pager.shown[k] && found[k] < 0 && n < game::kGameListMax)) entry = nullptr;
         if (rearmDone(entry, pager.fresh[k], found[k], pager.perPage != 0 ? k / pager.perPage + 1 : 1, now))
             pager.rearm[k] = 0;

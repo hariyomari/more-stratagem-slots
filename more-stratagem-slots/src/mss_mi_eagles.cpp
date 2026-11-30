@@ -1,4 +1,4 @@
-/* ---- Eagles ------------------------------------------------------------------------------------------------------ */
+// ---- Eagles -------------------------------------------------------------------------------------
 #include "mss_mi_eagles.hpp"
 #include "mss_game.hpp"
 #include "mss_state.hpp"
@@ -15,10 +15,10 @@ using globals::pager;
 namespace
 {
 
-/* The game keeps its Eagles together only within the list: a cooldown starting on one Eagle (or on Eagle Rearm) is
- * given to the other Eagles there, and the rearm refills their uses. Eagles on another page get the same here, and
- * they count when the game asks whether any Eagle still has uses left (it starts the rearm by itself when none has) or
- * whether any is below its full uses. */
+// The game keeps its Eagles together only within the list: a cooldown starting on one Eagle (or on
+// Eagle Rearm) is given to the other Eagles there, and the rearm refills their uses. Eagles on
+// another page get the same here, and they count when the game asks whether any Eagle still has
+// uses left (it starts the rearm by itself when none has) or whether any is below its full uses.
 
 int isEagle(uint32_t type)
 {
@@ -28,7 +28,7 @@ int isEagle(uint32_t type)
 
 int onPage(uint32_t k) { return k < pages::kMaxItems && pager.shown[k]; }
 
-/* After the game started a cooldown on the local list's entry `slot`. */
+// After the game started a cooldown on the local list's entry `slot`.
 void mirrorEagles(uint32_t slot)
 {
     const uint8_t* list = eaglesOk ? pages::localList() : nullptr;
@@ -53,7 +53,8 @@ void mirrorEagles(uint32_t slot)
              rearm ? "Eagle Rearm" : "Eagle", type, slot + 1, followed,
              static_cast<int>((static_cast<int64_t>(end) - static_cast<int64_t>(now)) / 1000));
     if (!rearm) return;
-    /* the game refills the list's Eagles with uses it computes; the other pages' get their uses at ready-up */
+    // the game refills the list's Eagles with uses it computes; the other pages' get their uses at
+    // ready-up
     uint32_t n = game::get32(list + game::kLoadoutCount);
     for (uint32_t i = 0; i < n; i++)
     {
@@ -67,7 +68,7 @@ void mirrorEagles(uint32_t slot)
     }
 }
 
-/* An Eagle on another page has uses left, or with `belowFull` has fewer than its full uses. */
+// An Eagle on another page has uses left, or with `belowFull` has fewer than its full uses.
 int eagleLeft(int belowFull)
 {
     for (uint32_t k = 0; k < pager.items && eaglesOk; k++)
@@ -107,9 +108,9 @@ void cooldownSystemsHook(uint64_t peer, uint32_t slot, uint8_t setStart, float s
     if (pager.active && peer == game::localPeer()) mirrorEagles(slot);
 }
 
-/* Asked by the local player's activation (its call that starts the rearm by itself), or by effects. Only the first is
- * answered for the pages: the player's u32 id is not mapped here (the game's own mapping reads out of bounds for an id
- * it doesn't know). */
+// Asked by the local player's activation (its call that starts the rearm by itself), or by effects.
+// Only the first is answered for the pages: the player's u32 id is not mapped here (the game's own
+// mapping reads out of bounds for an id it doesn't know).
 uint8_t eaglesSpentHook(uint8_t* unused, uint32_t player)
 {
     uint8_t spent = original::eaglesSpent(unused, player);
@@ -125,8 +126,8 @@ uint8_t eaglesUsedHook(uint8_t* unused, uint8_t* list)
 {
     uint8_t used = original::eaglesUsed(unused, list);
     if (used || !pager.active || list == nullptr || list != pages::localList() || !eagleLeft(1)) return used;
-    /* The game asks this to show Eagle Rearm. It shows on every page, or with page_rearm = off only on the pages that
-     * hold an Eagle, as in a list of the game's own. */
+    // The game asks this to show Eagle Rearm. It shows on every page, or with page_rearm = off only
+    // on the pages that hold an Eagle, as in a list of the game's own.
     if (pageRearm) return 1;
     uint32_t n = game::get32(list + game::kLoadoutCount);
     for (uint32_t i = 0; i < n && i < game::kGameListMax; i++)

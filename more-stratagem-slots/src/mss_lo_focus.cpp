@@ -1,4 +1,4 @@
-/* ---- focus ------------------------------------------------------------------------------------------------------- */
+// ---- focus --------------------------------------------------------------------------------------
 #include "mss_lo_focus.hpp"
 #include "mss_game.hpp"
 #include "mss_state.hpp"
@@ -16,8 +16,8 @@ using panels::Panel;
 namespace
 {
 
-/* Moves *pos towards `to` by the time since its last step, so the whole way takes game::kFoldSeconds at any frame rate. The
- * first call only starts the clock. */
+// Moves *pos towards `to` by the time since its last step, so the whole way takes
+// game::kFoldSeconds at any frame rate. The first call only starts the clock.
 void stepTo(float* pos, LONGLONG* tick, float to, int atOnce, LONGLONG now)
 {
     static LONGLONG perSecond;
@@ -61,7 +61,8 @@ int isLocked(const uint8_t* widget)
     return (state & game::kStateLocked) != 0;
 }
 
-/* The game's focus goes to its slot 4, drawn unfocused, and extra slot k is drawn focused in its place. */
+// The game's focus goes to its slot 4, drawn unfocused, and extra slot k is drawn focused in its
+// place.
 void setExtra(Panel* p, int k)
 {
     if (p->focus >= 0) setState(panels::extraWidget(p, static_cast<uint32_t>(p->focus)), game::kStateFocus, 0);
@@ -76,7 +77,8 @@ void setExtra(Panel* p, int k)
     }
 }
 
-/* The same for the fold strip. loadout::navHook gives the select button to the strip while it has the focus. */
+// The same for the fold strip. loadout::navHook gives the select button to the strip while it has
+// the focus.
 void setStrip(Panel* p)
 {
     if (p->focus >= 0) setState(panels::extraWidget(p, static_cast<uint32_t>(p->focus)), game::kStateFocus, 0);
@@ -87,7 +89,8 @@ void setStrip(Panel* p)
     strip::draw(p);
 }
 
-/* Clears the game's focus too, so its next SetFocus starts from none (its slot 4 is already drawn unfocused). */
+// Clears the game's focus too, so its next SetFocus starts from none (its slot 4 is already drawn
+// unfocused).
 void clear(Panel* p)
 {
     if (p->focus < 0 && !p->stripFocus) return;
@@ -107,9 +110,9 @@ void clear(Panel* p)
 namespace strip
 {
 
-/* Steps the panel's rows and the strip towards where the fold puts them (see "the fold strip"). They get there at once
- * with collapse_animate off and while the picker has the card, where the rows are not in their places anyway. A slot
- * that goes out of sight loses the focus. */
+// Steps the panel's rows and the strip towards where the fold puts them (see "the fold strip").
+// They get there at once with collapse_animate off and while the picker has the card, where the
+// rows are not in their places anyway. A slot that goes out of sight loses the focus.
 void syncFold(Panel* p)
 {
     if (!p->built) return;
@@ -133,9 +136,9 @@ void syncFold(Panel* p)
 namespace panels
 {
 
-/* Checks each frame whether the strip is in use and the control shown. The card's local flag comes with its refresh,
- * after its build, and a host's arrival hides the control. The strip is in place at once the first time after a build
- * and slides after that. */
+// Checks each frame whether the strip is in use and the control shown. The card's local flag comes
+// with its refresh, after its build, and a host's arrival hides the control. The strip is in place
+// at once the first time after a build and slides after that.
 void syncState(Panel* p)
 {
     int strip = strip::wanted(p), ctl = control::isShown(p);
@@ -143,7 +146,7 @@ void syncState(Panel* p)
     {
         if (strip && !p->stripOk)
         {
-            p->folded = 1; /* comes back into use folded */
+            p->folded = 1; // comes back into use folded
             p->foldPos = 0.0f;
         }
         if (!strip && p->stripFocus) focus::clear(p);
@@ -155,8 +158,8 @@ void syncState(Panel* p)
     p->synced = 1;
 }
 
-/* The slot count changed while the card is up. Slots taken away are emptied, and the local card's record is committed
- * again (loadout::commitAgain) to cut its picks. */
+// The slot count changed while the card is up. Slots taken away are emptied, and the local card's
+// record is committed again (loadout::commitAgain) to cut its picks.
 void recount(Panel* p)
 {
     uint32_t was = p->extra;

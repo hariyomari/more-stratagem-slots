@@ -7,7 +7,7 @@ namespace game
 
 struct CodeCheck { uint32_t rva; const char* pattern; const char* name; };
 
-/* The code every slot count needs. */
+// The code every slot count needs.
 inline const CodeCheck kCode[] = {
     { rva::kNodeSetPosition, "48 89 5C 24 18 48 89 6C 24 20 48 89 54 24 10 56 57 41 57 48 83 EC 20 F3", "node position" },
     { rva::kNodeSetPivot, "48 83 EC 28 F3 0F 10 41 2C 4C 8B C9 48 89 54 24 30 0F 2E 44 24 30 7A 10", "node pivot" },
@@ -31,7 +31,8 @@ inline const CodeCheck kCode[] = {
 };
 constexpr auto kCodeCount = sizeof kCode / sizeof kCode[0];
 
-/* The loadout screen's code. Checked at the start whatever the count, hooked once the count first goes above 4. */
+// The loadout screen's code. Checked at the start whatever the count, hooked once the count first
+// goes above 4.
 inline const CodeCheck kLoadoutCode[] = {
     { rva::kRefresh, "40 55 56 41 54 41 55 48 8D AC 24 78 F0 FF FF B8 88 10 00 00 E8 ?? ?? ?? ?? 48 2B E0", "refresh" },
     { rva::kBuildPanel, "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 55 41 54 41 55 41 56 41 57 48 8D 68 A1 48 81 EC B0",
@@ -64,11 +65,11 @@ inline const CodeCheck kLoadoutCode[] = {
 };
 constexpr auto kLoadoutCodeCount = sizeof kLoadoutCode / sizeof kLoadoutCode[0];
 
-/* Without it a card's record isn't cut to a lower count until the player picks a stratagem. */
+// Without it a card's record isn't cut to a lower count until the player picks a stratagem.
 inline const char kCommitBroadcastCode[] = "40 55 53 57 41 56 48 8D AC 24 08 F3 FF FF 48 81 EC F8 0D 00 00 48 8B 05 "
                                            "?? ?? ?? ?? 48 33 C4";
 
-/* Without the label's code the pages still work, with no label. */
+// Without the label's code the pages still work, with no label.
 inline const CodeCheck kLabelCode[] = {
     { rva::kListUpdate, "40 53 55 56 57 41 56 48 81 EC C0 00 00 00 44 3B 05 ?? ?? ?? ?? 41 8B D8",
       "stratagem list update" },
@@ -87,16 +88,17 @@ inline const CodeCheck kLabelCode[] = {
 };
 constexpr auto kLabelCodeCount = sizeof kLabelCode / sizeof kLabelCode[0];
 
-/* The fold strip needs this and the label's code, for its text node. Without them every row always shows. */
+// The fold strip needs this and the label's code, for its text node. Without them every row always
+// shows.
 inline const char kNodeInitCode[] = "48 89 5C 24 10 57 48 83 EC 20 0F 28 05 ?? ?? ?? ?? 33 FF 4C 8B 05 ?? ?? ?? ?? 48 "
                                     "8B D9 0F 11 41";
-/* Without these the strip has no outline. */
+// Without these the strip has no outline.
 inline const char kFrameInitCode[] = "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 30 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 "
                                      "44 24 28 0F 28 05 ?? ?? ?? ?? 8B F2 0F 28 C8 C7 81 80 09 00 00";
 inline const char kFrameLayoutCode[] = "48 89 5C 24 18 55 56 57 48 83 EC 20 F3 0F 10 91 80 09 00 00 48 8B E9 48 8B 41 "
                                        "0C 0F 28 CA F3 0F 58 CA 48 89 44 24 48";
 
-/* Without the Eagles' code the pages still work, but Eagle Rearm reaches only the page shown. */
+// Without the Eagles' code the pages still work, but Eagle Rearm reaches only the page shown.
 inline const CodeCheck kEagleCode[] = {
     { rva::kCooldown, "40 53 41 54 41 57 48 83 EC 40 48 8B D9 45 8B E0 33 C9 4C 8B FA 44 8B 93 00 D2 02 00",
       "stratagem cooldown" },
@@ -112,7 +114,7 @@ inline const CodeCheck kEagleCode[] = {
 };
 constexpr auto kEagleCodeCount = sizeof kEagleCode / sizeof kEagleCode[0];
 
-/* Parking needs this and the label's and the Eagles' code. Without any of them nothing is parked. */
+// Parking needs this and the label's and the Eagles' code. Without any of them nothing is parked.
 inline const CodeCheck kParkCode[] = {
     { rva::kAvailable, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 48 83 EC 70 48 8B 05 "
       "?? ?? ?? ?? 48 33 C4 48 89 44 24 60 41 8B C0 45 33", "stratagem available" },
@@ -120,8 +122,9 @@ inline const CodeCheck kParkCode[] = {
 };
 constexpr auto kParkCodeCount = sizeof kParkCode / sizeof kParkCode[0];
 
-/* The in-hand record's layout, as the game's setter writes it. Without it, or without the Eagles' code that finds the
- * records, the pages can't follow a stratagem in hand and are locked while one is being activated. */
+// The in-hand record's layout, as the game's setter writes it. Without it, or without the Eagles'
+// code that finds the records, the pages can't follow a stratagem in hand and are locked while one
+// is being activated.
 inline const CodeCheck kHandCode[] = {
     { rva::kHandSet, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 54 41 56 41 57 48 83 EC 20 48 8B 3D",
       "stratagem in hand" },
@@ -133,7 +136,8 @@ inline const CodeCheck kHandCode[] = {
 };
 constexpr auto kHandCodeCount = sizeof kHandCode / sizeof kHandCode[0];
 
-/* Without it a thrown stratagem that ends without being activated, after a page change, marks the wrong row for 2 s. */
+// Without it a thrown stratagem that ends without being activated, after a page change, marks the
+// wrong row for 2 s.
 inline const char kBallEndedCode[] = "41 56 48 83 EC 50 3B 15 ?? ?? ?? ?? 4D 8B F0 4C 8B 15 ?? ?? ?? ?? 0F 84 8C 01 00 "
                                      "00 45 8B 4A 60 45 8B 5A 68";
 

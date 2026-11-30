@@ -11,7 +11,7 @@ extern volatile LONG ctlEditing;
 extern volatile LONG64 ctlEditSeen;
 extern volatile LONG ctlClicked;
 
-/* Written by the mod's hook thread (mss_mi_wheel.cpp) and read on the game thread. */
+// Written by the mod's hook thread (mss_mi_wheel.cpp) and read on the game thread.
 extern int keyboardOk;
 extern SRWLOCK typedLock;
 extern uint32_t typedKeys[16], typedHead, typedTail;

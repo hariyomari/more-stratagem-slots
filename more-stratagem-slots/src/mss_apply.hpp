@@ -17,7 +17,8 @@ namespace settings
 int isInGame();
 void enforce(int start);
 
-/* The count control is hidden while joined, since the host's count is everyone's, and locked during a mission. */
+// The count control is hidden while joined, since the host's count is everyone's, and locked during
+// a mission.
 inline int countHidden() { return globals::role == HF_SESSION_JOINER; }
 inline int countLocked() { return countHidden() || globals::hostOn || isInGame(); }
 inline uint32_t ownSlots() { return globals::own.slots; }

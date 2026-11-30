@@ -5,8 +5,8 @@
 namespace remote
 {
 
-constexpr uint32_t kRecordPeer = 0x9E8u;       /* u64: the player a loadout screen record is (screen + slot * 0x9F0 +
-                                                * 0x10) */
+// u64: the player a loadout screen record is (screen + slot * 0x9F0 + 0x10)
+constexpr uint32_t kRecordPeer = 0x9E8u;
 
 } // namespace remote
 

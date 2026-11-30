@@ -1,4 +1,4 @@
-/* ---- the extra widgets (continued) ------------------------------------------------------------------------------- */
+// ---- the extra widgets (continued) --------------------------------------------------------------
 #include "mss_lo_widgets.hpp"
 #include "mss_game.hpp"
 #include "mss_state.hpp"
@@ -14,13 +14,13 @@ using globals::lateHooks;
 namespace
 {
 
-/* Builds the extra widgets the way LoadoutCard_BuildPanel builds the game's four. A node takes a UI context when it is
- * initialised (node + 248). Extras that did not get the game's four's are not linked. Built lazily, at another time
- * than the screen's build, they might not get it. */
+// Builds the extra widgets the way LoadoutCard_BuildPanel builds the game's four. A node takes a UI
+// context when it is initialised (node + 248). Extras that did not get the game's four's are not
+// linked. Built lazily, at another time than the screen's build, they might not get it.
 void buildExtras(panels::Panel* p, const char* how)
 {
     p->stripBuilt = p->stripOk = p->stripFocus = p->stripHover = 0;
-    p->extra = extra; /* the count now; recount follows it while the card is up */
+    p->extra = extra; // the count now; recount follows it while the card is up
     p->rows = (panels::slotCount(p) - 1) / game::kPerRow;
     uint64_t want = game::get64(p->panel + game::kPanelSlots + game::kNodeContext);
     for (uint32_t k = 0; k < game::kMaxExtra; k++)
@@ -39,7 +39,7 @@ void buildExtras(panels::Panel* p, const char* how)
     }
     for (uint32_t k = 0; k < game::kMaxExtra; k++)
     {
-        uint8_t* w = panels::extraWidget(p, k); /* placed by placeSlots */
+        uint8_t* w = panels::extraWidget(p, k); // placed by placeSlots
         game::nodeSetPivot(w, 0);
         game::nodeSetAnchor(w, 0);
         game::nodeAddChild(p->panel, w, 0);
@@ -49,25 +49,28 @@ void buildExtras(panels::Panel* p, const char* how)
     p->focus = p->hover = p->pickRow = -1;
     LOG_ONCE(logs::kBuild, "panel %p (%s): %u extra slots linked, UI context %llx", static_cast<void*>(p->panel), how,
              p->extra, static_cast<unsigned long long>(want));
-    p->folded = 1; /* a new loadout screen's cards start folded */
+    p->folded = 1; // a new loadout screen's cards start folded
     p->clickWas = 0;
     strip::build(p, want, how);
     control::build(p, want, how);
-    p->foldPos = strip::isFolded(p) ? 0.0f : 1.0f; /* a new panel starts at its fold, without moving there */
+    // a new panel starts at its fold, without moving there
+    p->foldPos = strip::isFolded(p) ? 0.0f : 1.0f;
     p->foldTick = 0;
 }
 
-/* The game's four and the booster box move up by the rows shown under them. The UI's y grows upwards, from the
- * panel's bottom. The strip has the place at the bottom, and hidden rows go far to the right.
- * While the fold moves (strip::foldOpen), a row under the game's four is at its place once they have passed half of it,
- * fading in until they have passed all of it. Nothing cuts a row off, so it cannot slide out from behind the strip.
- * The fade is the alpha of the widget's box, which SlotWidget_ApplyState sets too (1.0, or 0.5 for a locked slot) at
- * each change of the slot's state; it is set here again at each step.
- * pickRow >= 0 means the stratagem picker is open on a slot of that row. The card then shows that row alone, at the
- * game's row's usual place (the rest of the panel is behind the card's header). */
+// The game's four and the booster box move up by the rows shown under them. The UI's y grows
+// upwards, from the panel's bottom. The strip has the place at the bottom, and hidden rows go far
+// to the right. While the fold moves (strip::foldOpen), a row under the game's four is at its place
+// once they have passed half of it, fading in until they have passed all of it. Nothing cuts a row
+// off, so it cannot slide out from behind the strip. The fade is the alpha of the widget's box,
+// which SlotWidget_ApplyState sets too (1.0, or 0.5 for a locked slot) at each change of the slot's
+// state; it is set here again at each step.
+// pickRow >= 0 means the stratagem picker is open on a slot of that row. The card then shows that
+// row alone, at the game's row's usual place (the rest of the panel is behind the card's header).
 constexpr float kHideX = 4000.0f;
 
-/* Would the refresh show this type? (its own filter: a known type with the flag, not 77 or 90 in the special mode) */
+// Would the refresh show this type? (its own filter: a known type with the flag, not 77 or 90 in
+// the special mode)
 int isShown(uint32_t type)
 {
     const uint8_t* info = game::stratagemInfo(type);
@@ -81,9 +84,10 @@ int isShown(uint32_t type)
 namespace panels
 {
 
-/* The panel taller by the rows it shows under the game's four, and by the strip (the card's frame follows the panel's
- * height when the card updates; the equipment row is anchored to the panel's top, so it moves up with it). The game
- * sets the height in loadout::buildPanelHook and in every refresh that runs, so this follows both. */
+// The panel taller by the rows it shows under the game's four, and by the strip (the card's frame
+// follows the panel's height when the card updates; the equipment row is anchored to the panel's
+// top, so it moves up with it). The game sets the height in loadout::buildPanelHook and in every
+// refresh that runs, so this follows both.
 void fit(Panel* p)
 {
     uint8_t* panel = p->panel;
@@ -98,8 +102,8 @@ void fit(Panel* p)
 void placeSlots(Panel* p, int pickRow)
 {
     p->pickRow = pickRow;
-    float open = strip::foldOpen(p) * static_cast<float>(p->rows); /* rows under the game's four that have room, and a part
-                                                             * of one */
+    // rows under the game's four that have room, and a part of one
+    float open = strip::foldOpen(p) * static_cast<float>(p->rows);
     p->ctlShown = control::isShown(p);
     float ctl = p->ctlShown ? game::kCtlStep : 0.0f, strip = strip::slideIn(p);
     float base = game::kSlotOrigin + ctl + strip * game::kStripStep;
@@ -124,7 +128,7 @@ void placeSlots(Panel* p, int pickRow)
         game::nodeSetPosition(w, game::vec2(x, y));
         if (row > 0 && p->stripBuilt) game::nodeSetAlpha(w, fade * (focus::isLocked(w) ? 0.5f : 1.0f));
     }
-    for (uint32_t k = p->extra; k < game::kMaxExtra; k++) /* past the count: out of sight */
+    for (uint32_t k = p->extra; k < game::kMaxExtra; k++) // past the count: out of sight
         game::nodeSetPosition(extraWidget(p, k), game::vec2(game::kSlotOrigin + kHideX, game::kSlotOrigin));
     float boosterX = game::kBoosterX, boosterY = base + open * game::kSlotPitch;
     if (pickRow >= 0)
@@ -133,7 +137,8 @@ void placeSlots(Panel* p, int pickRow)
         else boosterX += kHideX;
     }
     game::nodeSetPosition(p->panel + game::kPanelBooster, game::vec2(boosterX, boosterY));
-    if (p->stripBuilt) /* sliding down and fading as it goes out of use, the other way as it comes in */
+    // sliding down and fading as it goes out of use, the other way as it comes in
+    if (p->stripBuilt)
     {
         int gone = pickRow >= 0 || strip == 0.0f;
         game::nodeSetPosition(p->strip, game::vec2(game::kSlotOrigin + (gone ? kHideX : 0.0f),
@@ -142,13 +147,13 @@ void placeSlots(Panel* p, int pickRow)
     }
     if (p->ctlOk) game::nodeSetPosition(p->ctl, game::vec2(game::kSlotOrigin + (p->ctlShown ? 0.0f : kHideX), game::kSlotOrigin));
     fit(p);
-    strip::draw(p); /* its text says which way the fold goes */
+    strip::draw(p); // its text says which way the fold goes
     control::draw(p);
 }
 
-/* The screen's local card. Its place is read from the game's code at each use: a mod that makes room for more cards
- * moves them and rewrites the code that addresses them, after this mod has started (Complex Operations' build for
- * eight players puts them at screen + 0x2789A8). */
+// The screen's local card. Its place is read from the game's code at each use: a mod that makes
+// room for more cards moves them and rewrites the code that addresses them, after this mod has
+// started (Complex Operations' build for eight players puts them at screen + 0x2789A8).
 uint8_t* localCard(uint8_t* screen)
 {
     int32_t offset;
@@ -156,8 +161,8 @@ uint8_t* localCard(uint8_t* screen)
     return screen + offset;
 }
 
-/* One row shows while the picker picks a stratagem (the target's) or a booster (the game's four, with the booster
- * box), all of them otherwise. */
+// One row shows while the picker picks a stratagem (the target's) or a booster (the game's four,
+// with the booster box), all of them otherwise.
 void syncPickLayout(uint8_t* screen)
 {
     uint8_t* card = localCard(screen);
@@ -172,13 +177,13 @@ void syncPickLayout(uint8_t* screen)
     }
     else if (mode == game::kPickerBoosters && game::get32(card + game::kCardMode) == 0) want = 0;
     if (want != p->pickRow) placeSlots(p, want);
-    strip::syncFold(p); /* the picker's move on to an extra slot unfolds (loadout::closePickerHook) */
+    strip::syncFold(p); // the picker's move on to an extra slot unfolds (loadout::closePickerHook)
 }
 
-/* Builds a panel's extra slots at its first sight since its build. nullptr when it has none. A card built at 4 stays
- * the game's until its next build, whatever the count does in between. A panel with no entry was built before the
- * hooks. It gets the count now (the first screen comes after them anyway), or nothing after late hooks, as its screen
- * may be up already. */
+// Builds a panel's extra slots at its first sight since its build. nullptr when it has none. A card
+// built at 4 stays the game's until its next build, whatever the count does in between. A panel
+// with no entry was built before the hooks. It gets the count now (the first screen comes after
+// them anyway), or nothing after late hooks, as its screen may be up already.
 Panel* ready(uint8_t* panel, const char* how)
 {
     Panel* p = find(panel);
@@ -208,10 +213,11 @@ Panel* ready(uint8_t* panel, const char* how)
 namespace game
 {
 
-/* A type's info row from the table the game uses, or nullptr. The lea names the table: the game's own, of kInfoVanilla
- * types, unless a mod adds stratagems. Then HellForge has moved it (and patched the lea) to one with room for
- * kInfoMoved types (0.4) or more (0.5: 1,024 more than the game's), and rva::kGStratagemRows holds how many it has.
- * 0.5 keeps that number there; on 0.4 the game sets it back to 149 when it loads its stratagem settings again. */
+// A type's info row from the table the game uses, or nullptr. The lea names the table: the game's
+// own, of kInfoVanilla types, unless a mod adds stratagems. Then HellForge has moved it (and
+// patched the lea) to one with room for kInfoMoved types (0.4) or more (0.5: 1,024 more than the
+// game's), and rva::kGStratagemRows holds how many it has. 0.5 keeps that number there; on 0.4 the
+// game sets it back to 149 when it loads its stratagem settings again.
 const uint8_t* stratagemInfo(uint32_t type)
 {
     const uint8_t* lea = reinterpret_cast<const uint8_t*>(hfGame + rva::kCooldownTable);
@@ -232,8 +238,8 @@ const uint8_t* stratagemInfo(uint32_t type)
 namespace panels
 {
 
-/* The record's shown entries after the first four, the way the refresh counts them: each one's index into the record,
- * at most `limit`. */
+// The record's shown entries after the first four, the way the refresh counts them: each one's
+// index into the record, at most `limit`.
 uint32_t extraEntries(const uint8_t* loadout, uint32_t* index, uint32_t* countOut, uint32_t limit)
 {
     uint32_t count = game::get32(loadout + game::kLoadoutCount), shown = 0, found = 0;
@@ -241,7 +247,7 @@ uint32_t extraEntries(const uint8_t* loadout, uint32_t* index, uint32_t* countOu
     for (uint32_t j = 0; j < count && found < limit; j++)
     {
         if (!isShown(game::get32(loadout + game::kLoadoutSlots + j * game::kLoadoutSlot))) continue;
-        if (shown++ < game::kGameSlots) continue; /* one of the game's four */
+        if (shown++ < game::kGameSlots) continue; // one of the game's four
         index[found++] = j;
     }
     if (countOut != nullptr) *countOut = count;

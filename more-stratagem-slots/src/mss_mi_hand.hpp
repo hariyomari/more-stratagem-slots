@@ -7,9 +7,10 @@ namespace hand
 
 constexpr uint32_t kArmedType = 8u;
 constexpr uint32_t kTwinRow = 4u;
-constexpr uint32_t kHeldGraceMs = 6000u; /* a held entry stays this long after it left the hand: the throw's flight */
-constexpr uint32_t kHandSettleMs = 200u; /* an in-hand record naming a row that holds another entry is believed after
-                                          * this */
+// a held entry stays this long after it left the hand: the throw's flight
+constexpr uint32_t kHeldGraceMs = 6000u;
+// an in-hand record naming a row that holds another entry is believed after this
+constexpr uint32_t kHandSettleMs = 200u;
 
 struct Hand { uint8_t* record; uint8_t* twin; uint32_t type, row; };
 

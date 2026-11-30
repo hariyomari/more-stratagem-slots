@@ -1,4 +1,4 @@
-/* ---- hooks ------------------------------------------------------------------------------------------------------- */
+// ---- hooks --------------------------------------------------------------------------------------
 #include "mss_lo_hooks.hpp"
 #include "mss_game.hpp"
 #include "mss_state.hpp"
@@ -25,24 +25,25 @@ using panels::Panel;
 namespace
 {
 
-int inBroadcast; /* inside commitAgain's commit */
+int inBroadcast; // inside commitAgain's commit
 
-/* Called after a refresh that ran. */
+// Called after a refresh that ran.
 void checkCount(uint8_t* panel, const uint8_t* loadout)
 {
     if (game::commitBroadcast == nullptr || loadout == nullptr || inBroadcast) return;
     Panel* p = panels::find(panel);
-    if (p == nullptr || (!p->built && p->buildExtra != 0)) return; /* not seen built, or its extras failed */
+    // not seen built, or its extras failed
+    if (p == nullptr || (!p->built && p->buildExtra != 0)) return;
     uint8_t* card = panel - game::kCardPanel;
     if (game::get64(card + game::kCardRecord) != static_cast<uint64_t>(reinterpret_cast<uintptr_t>(loadout)))
-        return; /* not the record the commit writes */
+        return; // not the record the commit writes
     if (remote::recordPeer(loadout) == 0)
     {
         LOG_ONCE(logs::kTrim, "panel %p: its record %p names no player; a lower count is not cut down here",
                  static_cast<void*>(panel), static_cast<const void*>(loadout));
         return;
     }
-    if (!loadout::localRecord(loadout)) return; /* another player's card */
+    if (!loadout::localRecord(loadout)) return; // another player's card
     uint32_t limit = p->built ? p->extra : 0, index[game::kMaxExtra];
     uint32_t found = panels::extraEntries(loadout, index, nullptr, game::kMaxExtra);
     if (found <= limit) return;
@@ -51,7 +52,7 @@ void checkCount(uint8_t* panel, const uint8_t* loadout)
     commitCard = card;
 }
 
-/* Runs from the card's hover, so inside the card's update, where the picker's own commit runs too. */
+// Runs from the card's hover, so inside the card's update, where the picker's own commit runs too.
 void commitAgain(uint8_t* panel)
 {
     uint8_t* card = panel - game::kCardPanel;
@@ -63,8 +64,8 @@ void commitAgain(uint8_t* panel)
     LOG_ONCE(logs::kTrim, "panel %p: committed again for the count (%u slots)", static_cast<void*>(panel), slots);
 }
 
-/* Appends an entry for each type through the game's own commit, which gives it its uses (base + ship upgrades). Stops
- * at `slots` entries in all. */
+// Appends an entry for each type through the game's own commit, which gives it its uses (base +
+// ship upgrades). Stops at `slots` entries in all.
 uint32_t appendTypes(uint8_t* loadout, uint32_t count, const uint32_t* types, uint32_t n, uint32_t slots)
 {
     for (uint32_t first = 0; first < n && count < slots; first += game::kGameSlots)
@@ -87,9 +88,9 @@ uint32_t appendTypes(uint8_t* loadout, uint32_t count, const uint32_t* types, ui
     return count;
 }
 
-/* Up and down stay in the same column. Left and right leave the card at a row's ends, as they do from the game's row.
- * The strip is under the last slot of every column, and up from it goes back into the column the focus came down.
- * kNavPass leaves the move to the game. */
+// Up and down stay in the same column. Left and right leave the card at a row's ends, as they do
+// from the game's row. The strip is under the last slot of every column, and up from it goes back
+// into the column the focus came down. kNavPass leaves the move to the game.
 constexpr uint32_t kNavPass = 0xFFu;
 uint64_t rowNav(Panel* p, int32_t dir)
 {
@@ -97,13 +98,13 @@ uint64_t rowNav(Panel* p, int32_t dir)
     int folded = strip::isFolded(p);
     if (p->stripFocus)
     {
-        if (dir == game::kNavDown) return 0; /* nothing under it */
+        if (dir == game::kNavDown) return 0; // nothing under it
         if (dir == game::kNavToEquipment)
         {
             uint32_t col = p->stripColumn;
             game::playSound(0, game::kSoundMove);
             uint32_t last = panels::slotCount(p) - 1;
-            if (!folded) /* the column's last slot that can take the focus */
+            if (!folded) // the column's last slot that can take the focus
                 for (uint32_t slot = last - (last - col) % game::kPerRow; slot >= game::kGameSlots; slot -= game::kPerRow)
                     if (!focus::isLocked(panels::extraWidget(p, slot - game::kGameSlots)))
                     {
@@ -127,7 +128,7 @@ uint64_t rowNav(Panel* p, int32_t dir)
     {
         uint32_t focus = game::get32(panel + game::kPanelFocus);
         if (dir != game::kNavDown || focus >= game::kGameSlots) return kNavPass;
-        uint32_t k = focus + game::kPerRow - game::kGameSlots; /* the slot under it */
+        uint32_t k = focus + game::kPerRow - game::kGameSlots; // the slot under it
         if (!folded && k < p->extra && !focus::isLocked(panels::extraWidget(p, k)))
         {
             game::playSound(0, game::kSoundMove);
@@ -144,7 +145,7 @@ uint64_t rowNav(Panel* p, int32_t dir)
     if (dir == game::kNavDown || dir == game::kNavToEquipment)
     {
         int up = dir == game::kNavToEquipment;
-        if (!up && slot + game::kPerRow >= panels::slotCount(p)) /* the column's last slot */
+        if (!up && slot + game::kPerRow >= panels::slotCount(p)) // the column's last slot
         {
             if (!p->stripOk) return 0;
             game::playSound(0, game::kSoundMove);
@@ -153,7 +154,7 @@ uint64_t rowNav(Panel* p, int32_t dir)
             return game::kNavMoved;
         }
         game::playSound(0, game::kSoundMove);
-        if (up && slot < 2 * game::kPerRow) /* from the row under the game's four, up into them */
+        if (up && slot < 2 * game::kPerRow) // from the row under the game's four, up into them
         {
             focus::clear(p);
             original::setFocus(panel, col);
@@ -188,27 +189,30 @@ uint32_t buildPanelHook(uint8_t* panel)
 {
     uint32_t result = original::buildPanel(panel);
     Panel* p = panels::find(panel);
-    if (p == nullptr) p = panels::add(panel); /* at 4 too, its entry says it was built at 4 */
-    if (p != nullptr) p->built = p->failed = p->stripOk = 0; /* the build reset the children, so relink the extras */
-    if (p != nullptr) /* the old screen's focus is gone (panels::buildExtras sets these too, but not for a card at 4) */
+    if (p == nullptr) p = panels::add(panel); // at 4 too, its entry says it was built at 4
+    // the build reset the children, so relink the extras
+    if (p != nullptr) p->built = p->failed = p->stripOk = 0;
+    // the old screen's focus is gone (panels::buildExtras sets these too, but not for a card at 4)
+    if (p != nullptr)
     {
         p->focus = p->hover = p->pickRow = -1;
         p->stripFocus = p->stripHover = 0;
     }
-    if (p != nullptr) p->remoteSeen = 0xFFFFFFFFu; /* and another player's card fills again */
-    if (p != nullptr) p->buildExtra = extra; /* the count this card keeps until its next build */
-    commitCard = nullptr; /* a commit asked for on the last screen waits for this screen's refresh */
+    if (p != nullptr) p->remoteSeen = 0xFFFFFFFFu; // and another player's card fills again
+    if (p != nullptr) p->buildExtra = extra; // the count this card keeps until its next build
+    commitCard = nullptr; // a commit asked for on the last screen waits for this screen's refresh
     panels::ready(panel, "panel build");
     return result;
 }
 
-/* ---- the count's changes on the local card ----------------------------------------------------------------------- */
+// ---- the count's changes on the local card ------------------------------------------------------
 
-/* The loadout record keeps what was committed into it. When the count went down, the local card's record may hold more
- * picks after the first four than the card has slots, and they would go to the mission without the player ever seeing
- * them. The local card is then committed again at its next hover, as the game does after a pick
- * (LobbyCard_CommitAndBroadcast: the card's slots into its record, and the loadout to the other players). The profile
- * keeps its own copy until the player's next pick saves it, and the next loadout screen cuts that again. */
+// The loadout record keeps what was committed into it. When the count went down, the local card's
+// record may hold more picks after the first four than the card has slots, and they would go to the
+// mission without the player ever seeing them. The local card is then committed again at its next
+// hover, as the game does after a pick (LobbyCard_CommitAndBroadcast: the card's slots into its
+// record, and the loadout to the other players). The profile keeps its own copy until the player's
+// next pick saves it, and the next loadout screen cuts that again.
 
 int localRecord(const uint8_t* loadout)
 {
@@ -218,12 +222,14 @@ int localRecord(const uint8_t* loadout)
 
 void refreshHook(uint8_t* panel, uint8_t* loadout, uint8_t expanded, uint8_t force)
 {
-    /* The refresh returns early when nothing changed. The extras are up to date then too, once they exist. */
+    // The refresh returns early when nothing changed. The extras are up to date then too, once they
+    // exist.
     Panel* known = panels::find(panel);
     int runs = force || known == nullptr || !known->built ||
                game::get64(panel + game::kPanelShown) != static_cast<uint64_t>(reinterpret_cast<uintptr_t>(loadout)) ||
                panel[game::kPanelExpanded] != expanded;
-    /* Shown for the first time, the game puts the focus on its first slot itself (without SetFocus). */
+    // Shown for the first time, the game puts the focus on its first slot itself (without
+    // SetFocus).
     if (known != nullptr && known->built && game::get64(panel + game::kPanelShown) == 0 && (known->focus >= 0 || known->stripFocus))
     {
         if (known->focus >= 0) focus::setState(panels::extraWidget(known, static_cast<uint32_t>(known->focus)), game::kStateFocus, 0);
@@ -234,14 +240,14 @@ void refreshHook(uint8_t* panel, uint8_t* loadout, uint8_t expanded, uint8_t for
     original::refresh(panel, loadout, expanded, force);
     if (!runs)
     {
-        strip::syncFold(known); /* folded or unfolded on another card, or by the picker */
+        strip::syncFold(known); // folded or unfolded on another card, or by the picker
         return;
     }
     Panel* p = panels::ready(panel, "first refresh");
     if (p != nullptr)
     {
         strip::syncFold(p);
-        panels::fit(p); /* the refresh set the game's height again */
+        panels::fit(p); // the refresh set the game's height again
         remote::fillExtras(p, loadout);
     }
     checkCount(panel, loadout);
@@ -249,8 +255,9 @@ void refreshHook(uint8_t* panel, uint8_t* loadout, uint8_t expanded, uint8_t for
 
 void* commitHook(uint8_t* panel, uint8_t* loadout)
 {
-    /* The game's commit wipes the record's entries. Keep the extra ones first, in case this panel has no extra slots
-     * to take them from (they would be lost from the profile at the next save otherwise). */
+    // The game's commit wipes the record's entries. Keep the extra ones first, in case this panel
+    // has no extra slots to take them from (they would be lost from the profile at the next save
+    // otherwise).
     uint32_t index[game::kMaxExtra], saved = 0, before = 0;
     if (loadout != nullptr)
     {
@@ -266,7 +273,7 @@ void* commitHook(uint8_t* panel, uint8_t* loadout)
 
     Panel* p = panels::find(panel);
     const char* from;
-    uint32_t limit; /* the picks after the first four the record keeps */
+    uint32_t limit; // the picks after the first four the record keeps
     if (p != nullptr && p->built)
     {
         uint32_t types[game::kMaxExtra];
@@ -277,15 +284,17 @@ void* commitHook(uint8_t* panel, uint8_t* loadout)
     }
     else
     {
-        /* The card's count at its build (none at 4), or the count now for a card the hooks did not see built. */
+        // The card's count at its build (none at 4), or the count now for a card the hooks did not
+        // see built.
         uint32_t allowed = p != nullptr ? p->buildExtra : extra;
         limit = 0;
         for (uint32_t k = 0; k < saved && k < allowed && count < game::kGameSlots + allowed; k++, count++, limit++)
             memcpy(loadout + game::kLoadoutSlots + count * game::kLoadoutSlot, savedEntries + k * game::kLoadoutSlot, game::kLoadoutSlot);
         from = "the record (no extra slots on this panel)";
     }
-    /* The lobby broadcast commits into a copy of its own first and packs that copy into lists of 16 without a check:
-     * the copy gets the first 16 (the card's own record, its second commit, keeps them all). */
+    // The lobby broadcast commits into a copy of its own first and packs that copy into lists of 16
+    // without a check:
+    // the copy gets the first 16 (the card's own record, its second commit, keeps them all).
     const NT_TIB* tib = reinterpret_cast<const NT_TIB*>(NtCurrentTeb());
     int onStack = reinterpret_cast<uintptr_t>(loadout) >= reinterpret_cast<uintptr_t>(tib->StackLimit) &&
                   reinterpret_cast<uintptr_t>(loadout) < reinterpret_cast<uintptr_t>(tib->StackBase);
@@ -314,7 +323,7 @@ void* commitHook(uint8_t* panel, uint8_t* loadout)
     return result;
 }
 
-/* Any focus change the game makes takes the focus off the extra slot or the strip. */
+// Any focus change the game makes takes the focus off the extra slot or the strip.
 uint64_t setFocusHook(uint8_t* panel, uint32_t index)
 {
     Panel* p = panels::find(panel);
@@ -322,10 +331,11 @@ uint64_t setFocusHook(uint8_t* panel, uint32_t index)
     return original::setFocus(panel, index);
 }
 
-/* Runs the game's own test of its widgets, then the same test of the extra slots. With the virtual cursor the game
- * only draws hover (no index), and so do the extra slots. The strip is tested the way the game tests the booster box
- * (a box of its own too), on the local player's card only. While the strip waits for its layout it keeps the hover it
- * had, because drawing it hovered changes its frame and the strip would lose the hover that changed it. */
+// Runs the game's own test of its widgets, then the same test of the extra slots. With the virtual
+// cursor the game only draws hover (no index), and so do the extra slots. The strip is tested the
+// way the game tests the booster box (a box of its own too), on the local player's card only. While
+// the strip waits for its layout it keeps the hover it had, because drawing it hovered changes its
+// frame and the strip would lose the hover that changed it.
 uint64_t hoverHook(uint8_t* panel, uint64_t unused, uint8_t cursorOff)
 {
     uint64_t result = original::hover(panel, unused, cursorOff);
@@ -350,8 +360,8 @@ uint64_t hoverHook(uint8_t* panel, uint64_t unused, uint8_t cursorOff)
     }
     if (p->stripOk)
     {
-        /* Another player's card takes no input of the game's, so its strip is tested whenever the mouse is in use and
-         * its click is read here. */
+        // Another player's card takes no input of the game's, so its strip is tested whenever the
+        // mouse is in use and its click is read here.
         int local = panel[game::kPanelExpanded] != 0;
         int can = local ? !cursorOff : game::inputModes()[game::kModeMouse] && !game::inputModes()[game::kModeVirtualCursor];
         int over = can && p->pickRow < 0 &&
@@ -359,7 +369,8 @@ uint64_t hoverHook(uint8_t* panel, uint64_t unused, uint8_t cursorOff)
                     game::cursorOver(cursor, p->strip, 0));
         if (over != p->stripHover)
         {
-            if (over) game::playSound(0, game::kSoundMove); /* the sound a slot plays as the mouse comes onto it (0x18936D0) */
+            // the sound a slot plays as the mouse comes onto it (0x18936D0)
+            if (over) game::playSound(0, game::kSoundMove);
             p->stripHover = over;
             strip::draw(p);
         }
@@ -371,13 +382,14 @@ uint64_t hoverHook(uint8_t* panel, uint64_t unused, uint8_t cursorOff)
         }
     }
     if (p->ctlShown) control::update(p, cursor, cursorOff);
-    strip::syncFold(p); /* after the tests, which set a slot's state and with it its alpha */
+    strip::syncFold(p); // after the tests, which set a slot's state and with it its alpha
     return result;
 }
 
-/* Clicks on an extra slot and on the strip, the select button on the strip, and the controller's moves (rowNav). The
- * game takes the select button the same way: on the local player's card, the mouse's on what it is over and the
- * controller's on what has the focus. game::kNavMoved is its "handled, nothing to open". */
+// Clicks on an extra slot and on the strip, the select button on the strip, and the controller's
+// moves (rowNav). The game takes the select button the same way: on the local player's card, the
+// mouse's on what it is over and the controller's on what has the focus. game::kNavMoved is its
+// "handled, nothing to open".
 uint64_t navHook(uint8_t* panel, uint8_t* input, uint64_t unused, uint8_t navOn)
 {
     Panel* p = panels::find(panel);
@@ -404,14 +416,14 @@ uint64_t navHook(uint8_t* panel, uint8_t* input, uint64_t unused, uint8_t navOn)
         uint64_t moved = rowNav(p, game::navDir(input));
         if (moved != kNavPass) return moved;
     }
-    /* On the select button with an extra slot focused, the game sees its slot 4 focused and opens the picker in
-     * stratagem mode. openPickerHook below retargets it. */
+    // On the select button with an extra slot focused, the game sees its slot 4 focused and opens
+    // the picker in stratagem mode. openPickerHook below retargets it.
     return original::nav(panel, input, unused, navOn);
 }
 
 double openPickerHook(uint8_t* screen, uint64_t unused)
 {
-    /* Read before the call because the open itself may touch the card's focus. */
+    // Read before the call because the open itself may touch the card's focus.
     Panel* p = panels::find(panels::localCard(screen) + game::kCardPanel);
     int focus = p != nullptr && p->built ? p->focus : -1;
     double result = original::openPicker(screen, unused);
@@ -434,24 +446,26 @@ uint8_t pickerInputHook(uint8_t* screen, uint64_t input)
     uint8_t result = original::pickerInput(screen, input);
     pickingScreen = outer;
     picked = outerPicked;
-    panels::syncPickLayout(screen); /* a pick may have moved the picker on to another row's slot */
+    panels::syncPickLayout(screen); // a pick may have moved the picker on to another row's slot
     return result;
 }
 
-/* A pick into slot 5 and up goes into the extra widget, and the commit that follows puts it in the record. The game's
- * network message for one slot is not sent for these. The commit's caller sends the whole loadout. */
+// A pick into slot 5 and up goes into the extra widget, and the commit that follows puts it in the
+// record. The game's network message for one slot is not sent for these. The commit's caller sends
+// the whole loadout.
 void setSlotHook(uint8_t* card, uint32_t slot, uint32_t stable)
 {
     if (pickingScreen != nullptr) picked = 1;
     Panel* p = slot < game::kGameSlots ? nullptr : panels::find(card + game::kCardPanel);
     if (slot < game::kGameSlots || slot >= (p != nullptr && p->built ? panels::slotCount(p) : slots))
     {
-        original::setSlot(card, slot, stable); /* the game's own, which ignores slot 4 and up */
+        original::setSlot(card, slot, stable); // the game's own, which ignores slot 4 and up
         return;
     }
     if (p == nullptr || !p->built) return;
-    /* The picker never sets a locked slot or stable id 0, but another mod calling the setter (a preset) might. A
-     * locked slot stays empty, and 0 empties the slot, as the refresh does with type 0. */
+    // The picker never sets a locked slot or stable id 0, but another mod calling the setter (a
+    // preset) might. A locked slot stays empty, and 0 empties the slot, as the refresh does with
+    // type 0.
     uint8_t* w = panels::extraWidget(p, slot - game::kGameSlots);
     if (focus::isLocked(w)) return;
     uint32_t type = stable != 0 ? game::stableToType(stable) : 0;
@@ -459,8 +473,9 @@ void setSlotHook(uint8_t* card, uint32_t slot, uint32_t stable)
     LOG_ONCE(logs::kPick, "slot %u set to type %u (stable id %u)", slot + 1, type, stable);
 }
 
-/* After a pick the game moves on to an empty one of its four, or closes the picker when they are full. The picker then
- * moves to an empty extra slot. Not on the back button's close (no slot was set) or another view of the card. */
+// After a pick the game moves on to an empty one of its four, or closes the picker when they are
+// full. The picker then moves to an empty extra slot. Not on the back button's close (no slot was
+// set) or another view of the card.
 uint64_t closePickerHook(uint8_t* screen, uint64_t unused)
 {
     uint8_t* card = panels::localCard(screen);
@@ -474,7 +489,7 @@ uint64_t closePickerHook(uint8_t* screen, uint64_t unused)
                 uint8_t* w = panels::extraWidget(p, k);
                 if (game::get32(w + game::kWidgetType) != 0 || focus::isLocked(w)) continue;
                 game::put32(screen + game::kScreenPickerSlot, game::kGameSlots + k);
-                p->folded = 0; /* the picks from here on are in rows the fold hides, so unfold */
+                p->folded = 0; // the picks from here on are in rows the fold hides, so unfold
                 focus::setExtra(p, static_cast<int>(k));
                 LOG_ONCE(logs::kPick, "picker moves on to extra slot %u", k + game::kGameSlots + 1);
                 panels::syncPickLayout(screen);
