@@ -21,6 +21,6 @@ inline int isPressed(const uint8_t* input, uint64_t action)
     return input[32u * inputIndex(action) + kInputEntries] != 0;
 }
 
-inline const uint8_t* inputModes(void) { return *(const uint8_t* const*)(game + kRvaGInputMode); }
+inline const uint8_t* inputModes() { return *reinterpret_cast<const uint8_t* const*>(game + kRvaGInputMode); }
 
 } // namespace mss

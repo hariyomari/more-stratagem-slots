@@ -29,7 +29,7 @@ static int rearmsAfterUses(uint32_t type)
     static const HfField rearms = { "StratagemRearm", 25480438u, 0, 4, HF_TYPE_U32, __LINE__ };
     HfLiveValue live;
     if (hf->version < kRearmSdk) return 0;
-    return hf->get_live(self, type, &rearms, &live) != 0 && (uint32_t)live.now.number == 1u;
+    return hf->get_live(self, type, &rearms, &live) != 0 && static_cast<uint32_t>(live.now.number) == 1u;
 }
 
 /* Each item's row in the list and each parked entry's, or -1. Matched by type in order, as a page change does. */
@@ -44,7 +44,7 @@ static void findEntries(const uint8_t* list, uint32_t n, int* found, int* parkRo
         while (i < n && (taken[i] || entryType(list, i) != type)) i++;
         if (i == n) continue;
         taken[i] = 1;
-        found[k] = (int)i;
+        found[k] = static_cast<int>(i);
     }
     findParks(list, n, taken, parkRow);
 }
@@ -53,20 +53,20 @@ static void findEntries(const uint8_t* list, uint32_t n, int* found, int* parkRo
 void rearmMark(uint32_t slot)
 {
     const uint8_t* list = localList();
-    uint32_t n = list != NULL ? get32(list + kLoadoutCount) : 0;
-    if (list == NULL || n > kGameListMax || slot >= n) return;
+    uint32_t n = list != nullptr ? get32(list + kLoadoutCount) : 0;
+    if (list == nullptr || n > kGameListMax || slot >= n) return;
     const uint8_t* e = list + kLoadoutSlots + slot * kLoadoutSlot;
     uint32_t type = get32(e);
     if (get32(e + kEntryUses) != 0 || !rearmsAfterUses(type)) return;
     int found[kMaxItems], parkRow[kGameListMax];
     findEntries(list, n, found, parkRow);
-    uint8_t* mark = NULL;
-    const uint8_t* fresh = NULL;
+    uint8_t* mark = nullptr;
+    const uint8_t* fresh = nullptr;
     for (uint32_t k = 0; k < g_pager.items; k++)
-        if (found[k] == (int)slot) { mark = &g_pager.rearm[k]; fresh = g_pager.fresh[k]; }
+        if (found[k] == static_cast<int>(slot)) { mark = &g_pager.rearm[k]; fresh = g_pager.fresh[k]; }
     for (uint32_t c = 0; c < g_pager.parks; c++)
-        if (parkRow[c] == (int)slot) { mark = &g_pager.parkRearm[c]; fresh = g_pager.parkFresh[c]; }
-    if (mark == NULL)
+        if (parkRow[c] == static_cast<int>(slot)) { mark = &g_pager.parkRearm[c]; fresh = g_pager.parkFresh[c]; }
+    if (mark == nullptr)
     {
         LOG_ONCE(kLogRearm, "rearm: type %u in row %u is spent and rearms after uses, but its entry is the game's own "
                  "(not a pick or a parked entry): its refill is left to HellForge", type, slot + 1);
@@ -77,15 +77,16 @@ void rearmMark(uint32_t slot)
     *mark = 1;
     LOG_ONCE(kLogRearm, "rearm: type %u in row %u (page %u shown) is spent and rearms after uses: marked, its %u uses "
              "come back when its cooldown ends, in %d ms, wherever it is then", type, slot + 1, g_pager.page + 1, full,
-             (int)(((int64_t)get64(e + kEntryCooldownEnd) - (int64_t)clockNow()) / 1000));
+             static_cast<int>((static_cast<int64_t>(get64(e + kEntryCooldownEnd)) -
+                               static_cast<int64_t>(clockNow())) / 1000));
 }
 
-/* Returns 1 once the entry is done with, 0 while its cooldown runs. A NULL entry was used up and left the list. `row`
- * (or -1) and `page` (0 for a parked entry) are for the log. */
+/* Returns 1 once the entry is done with, 0 while its cooldown runs. A nullptr entry was used up and left the list.
+ * `row` (or -1) and `page` (0 for a parked entry) are for the log. */
 static int rearmDone(uint8_t* entry, const uint8_t* fresh, int row, uint32_t page, uint64_t now)
 {
     uint32_t type = get32(fresh), full = get32(fresh + kEntryUses);
-    if (entry == NULL)
+    if (entry == nullptr)
     {
         LOG_ONCE(kLogRearm, "rearm: type %u was used up and left the list before its cooldown ended: not refilled",
                  type);
@@ -108,31 +109,32 @@ static int rearmDone(uint8_t* entry, const uint8_t* fresh, int row, uint32_t pag
     return 1;
 }
 
-void rearmTick(void)
+void rearmTick()
 {
-    if (memchr(g_pager.rearm, 1, sizeof g_pager.rearm) == NULL &&
-        memchr(g_pager.parkRearm, 1, sizeof g_pager.parkRearm) == NULL) return;
+    if (memchr(g_pager.rearm, 1, sizeof g_pager.rearm) == nullptr &&
+        memchr(g_pager.parkRearm, 1, sizeof g_pager.parkRearm) == nullptr) return;
     uint8_t* list = localList();
-    uint32_t n = list != NULL ? get32(list + kLoadoutCount) : 0;
+    uint32_t n = list != nullptr ? get32(list + kLoadoutCount) : 0;
     uint64_t now = clockNow();
-    if (list == NULL || n > kGameListMax || now == 0) return;
+    if (list == nullptr || n > kGameListMax || now == 0) return;
     int found[kMaxItems], parkRow[kGameListMax];
     findEntries(list, n, found, parkRow);
     for (uint32_t k = 0; k < g_pager.items; k++)
     {
         if (!g_pager.rearm[k]) continue;
-        uint8_t* entry = found[k] >= 0 ? list + kLoadoutSlots + (uint32_t)found[k] * kLoadoutSlot : g_pager.state[k];
+        uint8_t* entry = found[k] >= 0 ? list + kLoadoutSlots + static_cast<uint32_t>(found[k]) * kLoadoutSlot :
+                         g_pager.state[k];
         /* used up, as a page change tells it. In a full list its row was written over and its state is its entry */
-        if (g_pager.gone[k] || (g_pager.shown[k] && found[k] < 0 && n < kGameListMax)) entry = NULL;
+        if (g_pager.gone[k] || (g_pager.shown[k] && found[k] < 0 && n < kGameListMax)) entry = nullptr;
         if (rearmDone(entry, g_pager.fresh[k], found[k], g_pager.perPage != 0 ? k / g_pager.perPage + 1 : 1, now))
             g_pager.rearm[k] = 0;
     }
     for (uint32_t c = 0; c < g_pager.parks; c++)
     {
         if (!g_pager.parkRearm[c]) continue;
-        uint8_t* entry = parkRow[c] >= 0 ? list + kLoadoutSlots + (uint32_t)parkRow[c] * kLoadoutSlot :
+        uint8_t* entry = parkRow[c] >= 0 ? list + kLoadoutSlots + static_cast<uint32_t>(parkRow[c]) * kLoadoutSlot :
                          g_pager.parkState[c];
-        if (g_pager.parkGone[c] || parkUsedUp(c, parkRow, n)) entry = NULL;
+        if (g_pager.parkGone[c] || parkUsedUp(c, parkRow, n)) entry = nullptr;
         if (rearmDone(entry, g_pager.parkFresh[c], parkRow[c], 0, now)) g_pager.parkRearm[c] = 0;
     }
 }

@@ -32,7 +32,8 @@ void gameTick(HfMod* mod, float dt, void* user)
         return;
     }
     static int wasPrev, wasNext;
-    int prev = (GetAsyncKeyState((int)g_keyPrev) & 0x8000) != 0, next = (GetAsyncKeyState((int)g_keyNext) & 0x8000) != 0;
+    int prev = (GetAsyncKeyState(static_cast<int>(g_keyPrev)) & 0x8000) != 0,
+        next = (GetAsyncKeyState(static_cast<int>(g_keyNext)) & 0x8000) != 0;
     int pressPrev = prev && !wasPrev, pressNext = next && !wasNext;
     wasPrev = prev;
     wasNext = next;
@@ -43,9 +44,9 @@ void gameTick(HfMod* mod, float dt, void* user)
     InterlockedExchange(&g_inMission, mission);
     /* a list that isn't the mission's yet, or no longer is, gets no refit and no page change */
     static int wasOurs = 1;
-    const uint8_t* oursList = g_pager.active && mission ? localList() : NULL;
-    int ours = oursList != NULL && missionList(oursList);
-    if (oursList != NULL && ours != wasOurs)
+    const uint8_t* oursList = g_pager.active && mission ? localList() : nullptr;
+    int ours = oursList != nullptr && missionList(oursList);
+    if (oursList != nullptr && ours != wasOurs)
     {
         wasOurs = ours;
         if (ours) LOG_ONCE(kLogPage, "pages: the list is the mission's again");
@@ -56,8 +57,8 @@ void gameTick(HfMod* mod, float dt, void* user)
     if (g_pager.active && mission && ours)
     {
         const uint8_t* now = localList();
-        uint32_t n = now != NULL ? get32(now + kLoadoutCount) : 0;
-        if (now != NULL && !g_pager.checked && n >= g_pager.inRecord && n <= kGameListMax)
+        uint32_t n = now != nullptr ? get32(now + kLoadoutCount) : 0;
+        if (now != nullptr && !g_pager.checked && n >= g_pager.inRecord && n <= kGameListMax)
         {
             /* the pages' record must be this player's, so its picks have to be in the local list */
             uint8_t taken[kGameListMax] = { 0 };
@@ -76,9 +77,9 @@ void gameTick(HfMod* mod, float dt, void* user)
                 g_pager.active = 0;
             }
         }
-        if (now != NULL && g_pager.active && g_pager.checked && g_eaglesOk) rearmTick();
-        if (now != NULL && g_pager.active && g_pager.checked && g_followOk) followHand(ms);
-        if (now != NULL && g_pager.active && g_pager.checked && fitPages(now) > g_pager.perPage)
+        if (now != nullptr && g_pager.active && g_pager.checked && g_eaglesOk) rearmTick();
+        if (now != nullptr && g_pager.active && g_pager.checked && g_followOk) followHand(ms);
+        if (now != nullptr && g_pager.active && g_pager.checked && fitPages(now) > g_pager.perPage)
         {
             g_refitting = 1;
             switchPage(g_pager.page, "room in the list", 0);
@@ -87,7 +88,7 @@ void gameTick(HfMod* mod, float dt, void* user)
         /* A parked entry the game would show now goes in the list, and one it wouldn't goes out (see "parking"), by
          * putting the same page in again. Held back like any change of rows, then tried again. */
         static ULONGLONG parkTried;
-        if (now != NULL && g_pager.active && g_pager.checked && parkPending() && ms - parkTried >= kParkEveryMs)
+        if (now != nullptr && g_pager.active && g_pager.checked && parkPending() && ms - parkTried >= kParkEveryMs)
         {
             parkTried = ms;
             g_refitting = g_parkRefit = 1;
@@ -96,16 +97,17 @@ void gameTick(HfMod* mod, float dt, void* user)
         }
         /* a page another mod asked for (mss_set_page), handled like a page key */
         LONG asked = InterlockedExchange(&g_pageRequest, -1);
-        if (asked >= 0 && now != NULL && g_pager.active && g_pager.checked && (uint32_t)asked < g_pager.pages &&
-            (uint32_t)asked != g_pager.page && switchPage((uint32_t)asked, "another mod", 0) > 0)
+        if (asked >= 0 && now != nullptr && g_pager.active && g_pager.checked &&
+            static_cast<uint32_t>(asked) < g_pager.pages && static_cast<uint32_t>(asked) != g_pager.page &&
+            switchPage(static_cast<uint32_t>(asked), "another mod", 0) > 0)
             playSound(0, kSoundMove);
     }
     else
         InterlockedExchange(&g_pageRequest, -1); /* no pages, so an old request doesn't wait for the next mission */
     int live = g_pager.active && (!mission || ours) && g_pager.pages >= 2 && g_listIsOpen &&
-               (!g_labelOk || ms - (ULONGLONG)g_listSeen < kWheelLiveMs) && gameFocused();
+               (!g_labelOk || ms - static_cast<ULONGLONG>(g_listSeen) < kWheelLiveMs) && gameFocused();
     /* page_wheel turned off after the thread started, so the hook takes no wheel and old steps are dropped */
-    InterlockedExchange64(&g_wheelUntil, live && g_wheelOn ? (LONG64)(ms + kWheelLiveMs) : 0);
+    InterlockedExchange64(&g_wheelUntil, live && g_wheelOn ? static_cast<LONG64>(ms + kWheelLiveMs) : 0);
     LONG wheel = InterlockedExchange(&g_wheelSteps, 0);
     if (!g_wheelOn) wheel = 0;
     if (!live) return;

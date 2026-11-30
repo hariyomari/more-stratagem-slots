@@ -17,15 +17,16 @@ constexpr float kLabelY = 26.0f;
 constexpr float kLabelAlpha = 0.7f; /* the row names' (0x1835FEB) */
 constexpr uint32_t kLabelLists = 8u;
 
-typedef struct { uint8_t* list; uint8_t* node; int logged; } Label;
+struct Label { uint8_t* list; uint8_t* node; int logged; };
 static Label g_labels[kLabelLists];
 static uint32_t g_labelNext;
 int g_labelOk; /* the label's code matched and its hook is in */
 
 static int linked(const uint8_t* parent, const uint8_t* node)
 {
-    const uint8_t* child = *(uint8_t* const*)(parent + kNodeFirstChild);
-    for (uint32_t steps = 0; child != NULL && steps < 256; steps++, child = *(uint8_t* const*)(child + kNodeNext))
+    const uint8_t* child = *reinterpret_cast<uint8_t* const*>(parent + kNodeFirstChild);
+    for (uint32_t steps = 0; child != nullptr && steps < 256;
+         steps++, child = *reinterpret_cast<uint8_t* const*>(child + kNodeNext))
         if (child == node) return 1;
     return 0;
 }
@@ -34,7 +35,7 @@ static Label* findLabel(const uint8_t* list)
 {
     for (uint32_t i = 0; i < kLabelLists; i++)
         if (g_labels[i].list == list) return &g_labels[i];
-    return NULL;
+    return nullptr;
 }
 
 /* Makes the label again when it is not in the first row's children, which happens after the list is built again (a
@@ -43,19 +44,19 @@ static Label* findLabel(const uint8_t* list)
 static uint8_t* labelOf(uint8_t* list)
 {
     uint8_t* row0 = list + kHudRow0;
-    if (*(uint8_t* const*)(row0 + kNodeContext) == NULL) return NULL;
+    if (*reinterpret_cast<uint8_t* const*>(row0 + kNodeContext) == nullptr) return nullptr;
     Label* l = findLabel(list);
-    if (l == NULL)
+    if (l == nullptr)
     {
-        uint8_t* node = (uint8_t*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, kTextNodeSize);
-        if (node == NULL) return NULL;
+        uint8_t* node = static_cast<uint8_t*>(HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, kTextNodeSize));
+        if (node == nullptr) return nullptr;
         l = &g_labels[g_labelNext++ % kLabelLists];
         l->list = list;
         l->node = node;
         l->logged = 0;
     }
     uint8_t* node = l->node;
-    if (*(uint8_t* const*)(node + kNodeParent) == row0 && linked(row0, node)) return node;
+    if (*reinterpret_cast<uint8_t* const*>(node + kNodeParent) == row0 && linked(row0, node)) return node;
 
     static const float kColor[3] = { 1.0f, 0.984f, 0.847f }; /* the row names' (0x21E2D20, y z w) */
     memset(node, 0, kTextNodeSize);
@@ -71,14 +72,14 @@ static uint8_t* labelOf(uint8_t* list)
     nodeSetVisible(node, 0);
     nodeAddChild(row0, node, 0);
     l->logged = 0;
-    LOG_ONCE(kLogLabel, "page label made: list %p, first row %p, node %p, context %p", (void*)list, (void*)row0,
-             (void*)node, *(void* const*)(row0 + kNodeContext));
+    LOG_ONCE(kLogLabel, "page label made: list %p, first row %p, node %p, context %p", static_cast<void*>(list),
+             static_cast<void*>(row0), static_cast<void*>(node), *reinterpret_cast<void* const*>(row0 + kNodeContext));
     return node;
 }
 
 void labelText(uint8_t* node, const char* text)
 {
-    char* now = (char*)node + kTextBuffer;
+    char* now = reinterpret_cast<char*>(node) + kTextBuffer;
     if (strcmp(now, text) == 0) return;
     lstrcpynA(now, text, kTextMax);
     uint64_t cache = get64(node + kTextCache);
@@ -110,13 +111,14 @@ static void logRows(const uint8_t* list)
     int first = window != g_viewUntil; /* the first frame after a change: every row of the list */
     window = g_viewUntil;
     const uint8_t* local = localList();
-    uint32_t count = local != NULL ? get32(local + kLoadoutCount) : kHudRows;
+    uint32_t count = local != nullptr ? get32(local + kLoadoutCount) : kHudRows;
     if (first)
     {
         const uint8_t* record;
         int armed = armedRow(&record);
         LOG_ONCE(kLogRows, "HUD after the change: in-hand record's row %d (type %u), list +227100 %d, +227104 %d", armed + 1,
-                 record != NULL ? get32(record + kArmedType) : 0, (int)get32(list + 227100u), (int)get32(list + 227104u));
+                 record != nullptr ? get32(record + kArmedType) : 0, static_cast<int>(get32(list + 227100u)),
+                 static_cast<int>(get32(list + 227104u)));
     }
     for (uint32_t r = 0; r < kHudRows && r < count; r++)
     {
@@ -130,8 +132,8 @@ static void logRows(const uint8_t* list)
         last[r][1] = state;
         if (!first && !changed) continue;
         LOG_ONCE(kLogRows, "HUD row %u: entry %u, type %u, state %u, flash %d ms, call-in left %d ms (page %u)", r + 1,
-                 get32(row + kRowIndex) + 1, type, state, (int)(flash * 1000.0f), (int)(left * 1000.0f),
-                 g_pager.page + 1);
+                 get32(row + kRowIndex) + 1, type, state, static_cast<int>(flash * 1000.0f),
+                 static_cast<int>(left * 1000.0f), g_pager.page + 1);
     }
 }
 
@@ -145,7 +147,7 @@ static void parkAsk(uint32_t shown)
     static uint8_t copy[kLoadoutSize];
     uint32_t parks = g_pager.parks;
     if (!g_parkOk || !g_pager.active || parks == 0 || parks > kGameListMax || !g_inMission) return;
-    const uint8_t* cmp = (const uint8_t*)(game + kRvaListUpdate + 14);
+    const uint8_t* cmp = reinterpret_cast<const uint8_t*>(game + kRvaListUpdate + 14);
     int32_t disp;
     memcpy(&disp, cmp + 3, 4);
     if (shown == get32(cmp + 7 + disp)) return;
@@ -153,8 +155,8 @@ static void parkAsk(uint32_t shown)
     if (ms - last < kParkEveryMs) return;
     last = ms;
     const uint8_t* list = localList();
-    const uint8_t* stratagems = *(const uint8_t* const*)(game + kRvaGStratagems);
-    if (list == NULL || stratagems == NULL) return;
+    const uint8_t* stratagems = *reinterpret_cast<const uint8_t* const*>(game + kRvaGStratagems);
+    if (list == nullptr || stratagems == nullptr) return;
     memcpy(copy, list, kLoadoutSize);
     memset(copy + kLoadoutSlots, 0, kGameListMax * kLoadoutSlot);
     for (uint32_t c = 0; c < parks; c++) memcpy(copy + kLoadoutSlots + c * kLoadoutSlot, g_pager.parkState[c], 8);
@@ -177,8 +179,8 @@ constexpr uint32_t kRowLinger = 14080u; /* float seconds */
 static void settleRows(uint8_t* list)
 {
     LONG rows = g_flashRows;
-    if (rows == 0 || list == NULL) return;
-    if (GetTickCount64() > (ULONGLONG)g_flashUntil)
+    if (rows == 0 || list == nullptr) return;
+    if (GetTickCount64() > static_cast<ULONGLONG>(g_flashUntil))
     {
         InterlockedAnd(&g_flashRows, ~rows);
         return;
@@ -194,13 +196,13 @@ static void settleRows(uint8_t* list)
         if (flash > 0.0f)
         {
             LOG_ONCE(kLogHud, "HUD row %u (entry %u, state %u): its flash of %d ms cleared after the change", r + 1,
-                     entry + 1, get32(row + kRowState), (int)(flash * 1000.0f));
+                     entry + 1, get32(row + kRowState), static_cast<int>(flash * 1000.0f));
             memset(row + kRowFlash, 0, 4);
         }
         if (linger > 0.0f)
         {
             LOG_ONCE(kLogHud, "HUD row %u (entry %u, state %u): its linger of %d ms cleared after the change", r + 1,
-                     entry + 1, get32(row + kRowState), (int)(linger * 1000.0f));
+                     entry + 1, get32(row + kRowState), static_cast<int>(linger * 1000.0f));
             memset(row + kRowLinger, 0, 4);
         }
     }
@@ -212,41 +214,44 @@ void listUpdateHook(uint8_t* list, float a, uint32_t b, float c)
     g_listUpdate(list, a, b, c);
     settleRows(list);
     parkAsk(b);
-    if (list != NULL && list[kHudListOpen] != 0) InterlockedExchange64(&g_listSeen, (LONG64)GetTickCount64());
-    if (list != NULL && g_pager.active) logRows(list);
-    if (list == NULL || !g_labelOk) return;
+    if (list != nullptr && list[kHudListOpen] != 0)
+        InterlockedExchange64(&g_listSeen, static_cast<LONG64>(GetTickCount64()));
+    if (list != nullptr && g_pager.active) logRows(list);
+    if (list == nullptr || !g_labelOk) return;
     int show = g_pager.active && g_pager.pages >= 2 && list[kHudListOpen] != 0;
     if (!show)
     {
         Label* l = findLabel(list);
-        if (l != NULL && get64(l->node + kNodeParent) == (uint64_t)(uintptr_t)(list + kHudRow0))
+        if (l != nullptr &&
+            get64(l->node + kNodeParent) == static_cast<uint64_t>(reinterpret_cast<uintptr_t>(list + kHudRow0)))
             nodeSetVisible(l->node, 0);
         return;
     }
     uint8_t* node = labelOf(list);
-    if (node == NULL) return;
+    if (node == nullptr) return;
     char text[24];
     wsprintfA(text, "%u/%u", g_pager.page + 1, g_pager.pages);
     labelText(node, text);
     nodeSetVisible(node, 1);
     Label* l = findLabel(list);
-    if (l != NULL && l->logged < 2)
+    if (l != nullptr && l->logged < 2)
     {
         /* the second frame too: the size comes from the layout */
         l->logged++;
         float size[2], row[2];
         memcpy(size, node + kNodeSizeX, 8);
         memcpy(row, list + kHudRow0 + kNodeSizeX, 8);
-        LOG_ONCE(kLogLabel, "page label shows \"%s\": its size %d x %d, the first row's %d x %d", text, (int)size[0],
-                 (int)size[1], (int)row[0], (int)row[1]);
+        LOG_ONCE(kLogLabel, "page label shows \"%s\": its size %d x %d, the first row's %d x %d", text,
+                 static_cast<int>(size[0]), static_cast<int>(size[1]), static_cast<int>(row[0]),
+                 static_cast<int>(row[1]));
     }
 }
 
-int gameFocused(void)
+int gameFocused()
 {
     DWORD pid = 0;
     HWND window = GetForegroundWindow();
-    if (window != NULL) GetWindowThreadProcessId(window, &pid);
+    if (window != nullptr) GetWindowThreadProcessId(window, &pid);
     return pid == GetCurrentProcessId();
 }
 

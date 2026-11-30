@@ -10,7 +10,7 @@ extern volatile LONG64 g_wheelUntil;
 extern volatile LONG g_wheelSteps;
 extern HANDLE g_wheelThread;
 
-void startWheel(void);
-void stopWheel(void);
+void startWheel();
+void stopWheel();
 
 } // namespace mss

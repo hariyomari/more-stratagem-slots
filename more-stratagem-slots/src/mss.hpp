@@ -21,8 +21,8 @@
  *   0x1895A20 fills the four from the record; LoadoutScreen_CommitSlotsToLoadout(P, loadout) 0x18966A0 clears the
  *   record's slots and writes the four back, each with its uses (base + ship upgrades). */
 #pragma once
-#include <stdio.h>
-#include <string.h>
+#include <cstdio>
+#include <cstring>
 #include <windows.h>
 #include "hellforge_mod.h"
 #include "more_stratagem_slots.h"

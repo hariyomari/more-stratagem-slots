@@ -5,9 +5,9 @@
 namespace mss
 {
 
-void menuPublish(void);
+void menuPublish();
 int menuTake(Settings* out);
-void menuKeyTick(void);
+void menuKeyTick();
 void addMenu(const HfApi* api, HfMod* mod);
 
 } // namespace mss

@@ -33,23 +33,23 @@ int handOf(Hand* hand)
 {
     memset(hand, 0, sizeof *hand);
     if (!g_followOk) return 0;
-    uint8_t* system = *(uint8_t* const*)(game + kRvaGArmed);
-    if (system == NULL) return 0;
+    uint8_t* system = *reinterpret_cast<uint8_t* const*>(game + kRvaGArmed);
+    if (system == nullptr) return 0;
     uint32_t n = get32(system + kArmedCount);
-    uint8_t* records = *(uint8_t* const*)(system + kArmedRecords);
-    uint8_t* twins = *(uint8_t* const*)(system + kArmedTwins);
+    uint8_t* records = *reinterpret_cast<uint8_t* const*>(system + kArmedRecords);
+    uint8_t* twins = *reinterpret_cast<uint8_t* const*>(system + kArmedTwins);
     uint64_t peer = localPeer();
-    if (records == NULL || peer == 0 || n > 1024) return 0;
+    if (records == nullptr || peer == 0 || n > 1024) return 0;
     for (uint32_t i = 0; i < n; i++)
     {
-        uint8_t* r = records + (size_t)i * kArmedStride;
+        uint8_t* r = records + static_cast<size_t>(i) * kArmedStride;
         uint32_t type = get32(r + kArmedType), row = get32(r + kArmedRow);
         if (get64(r + kArmedPeer) != peer || r[1] != 0 || row >= kGameListMax || type == 0) continue;
         hand->record = r;
         hand->type = type;
         hand->row = row;
-        uint8_t* twin = twins != NULL ? twins + (size_t)i * kTwinStride : NULL;
-        if (twin != NULL && get32(twin) == type)
+        uint8_t* twin = twins != nullptr ? twins + static_cast<size_t>(i) * kTwinStride : nullptr;
+        if (twin != nullptr && get32(twin) == type)
         {
             hand->twin = twin;
             g_localPlayer = get32(twin + kTwinPlayer);
@@ -67,7 +67,7 @@ int handMove(uint32_t type, uint32_t from, uint32_t to, uint32_t count, const ch
     Hand hand;
     if (to >= count || to >= kGameListMax || !handOf(&hand) || hand.type != type || hand.row != from) return 0;
     put32(hand.record + kArmedRow, to);
-    int twin = hand.twin != NULL && get32(hand.twin + kTwinRow) == from;
+    int twin = hand.twin != nullptr && get32(hand.twin + kTwinRow) == from;
     if (twin) put32(hand.twin + kTwinRow, to);
     g_handMoved.pending = 1;
     g_handMoved.type = type;
@@ -90,9 +90,9 @@ static int g_bring = -1; /* an item to put in the list whatever the page, since 
 int switchPage(uint32_t to, const char* why, int force)
 {
     uint8_t* list = localList();
-    if (list == NULL) LOG_ONCE(kLogPage, "page change (%s): no list of the local player (id %llu)", why,
-                               (unsigned long long)localPeer());
-    if (list == NULL) return 0;
+    if (list == nullptr) LOG_ONCE(kLogPage, "page change (%s): no list of the local player (id %llu)", why,
+                                  static_cast<unsigned long long>(localPeer()));
+    if (list == nullptr) return 0;
     uint32_t n = get32(list + kLoadoutCount);
     if (n > kGameListMax) return 0;
     fitPages(list);
@@ -119,14 +119,14 @@ int switchPage(uint32_t to, const char* why, int force)
         while (i < n && (taken[i] || entryType(list, i) != type)) i++;
         if (i == n) continue; /* the game took it out (used up) */
         taken[i] = 1;
-        found[k] = (int)i;
+        found[k] = static_cast<int>(i);
     }
     int parkRow[kGameListMax]; /* the parked entries in the list now: where each is, or -1 */
     findParks(list, n, taken, parkRow);
     for (uint32_t i = 0; i < n; i++)
     {
         if (taken[i]) continue;
-        keepSrc[kept] = (int)i;
+        keepSrc[kept] = static_cast<int>(i);
         memcpy(keep[kept++], list + kLoadoutSlots + i * kLoadoutSlot, kLoadoutSlot);
     }
     /* whose entry the in-hand record names: a pick's, or a parked entry's */
@@ -134,9 +134,9 @@ int switchPage(uint32_t to, const char* why, int force)
     if (inHand)
     {
         for (uint32_t k = 0; k < g_pager.items; k++)
-            if (found[k] == (int)hand.row) handItem = (int)k;
+            if (found[k] == static_cast<int>(hand.row)) handItem = static_cast<int>(k);
         for (uint32_t c = 0; c < g_pager.parks; c++)
-            if (parkRow[c] == (int)hand.row) handPark = (int)c;
+            if (parkRow[c] == static_cast<int>(hand.row)) handPark = static_cast<int>(c);
     }
     /* the parked entries the game would show now: after the page, so that one coming or going moves no pick's row.
      * One in hand stays until it is thrown, though the game would not show it any more */
@@ -146,9 +146,12 @@ int switchPage(uint32_t to, const char* why, int force)
     uint32_t tails = 0;
     for (uint32_t c = 0; c < g_pager.parks && kept + tails < kGameListMax; c++)
     {
-        if (g_pager.parkGone[c] || (!g_pager.parkWant[c] && (int)c != handPark) || parkUsedUp(c, parkRow, n)) continue;
+        if (g_pager.parkGone[c] || (!g_pager.parkWant[c] && static_cast<int>(c) != handPark) ||
+            parkUsedUp(c, parkRow, n))
+            continue;
         tailSrc[tails] = parkRow[c];
-        memcpy(tail[tails++], parkRow[c] >= 0 ? list + kLoadoutSlots + (uint32_t)parkRow[c] * kLoadoutSlot :
+        memcpy(tail[tails++],
+               parkRow[c] >= 0 ? list + kLoadoutSlots + static_cast<uint32_t>(parkRow[c]) * kLoadoutSlot :
                g_pager.parkState[c], kLoadoutSlot);
         inTail[c] = 1;
     }
@@ -163,10 +166,11 @@ int switchPage(uint32_t to, const char* why, int force)
         if (g_pager.gone[k] || (g_pager.shown[k] && found[k] < 0 && n < kGameListMax)) continue;
         if (k >= pageFirst(to) && k < pageEnd(to)) want[k] = 1;
         else if (!follow) continue;
-        else if ((int)k == handItem) want[k] = 2;
-        else if ((int)k == g_bring) want[k] = 3;
+        else if (static_cast<int>(k) == handItem) want[k] = 2;
+        else if (static_cast<int>(k) == g_bring) want[k] = 3;
         else if (g_pager.held[k] && found[k] >= 0 &&
-                 (callingIn(list + kLoadoutSlots + (uint32_t)found[k] * kLoadoutSlot, now) || ms < g_pager.heldUntil[k]))
+                 (callingIn(list + kLoadoutSlots + static_cast<uint32_t>(found[k]) * kLoadoutSlot, now) ||
+                  ms < g_pager.heldUntil[k]))
             want[k] = 4;
     }
 
@@ -195,8 +199,8 @@ int switchPage(uint32_t to, const char* why, int force)
             }
             /* a pick in the list comes from the list (its state here is as of the last change) */
             src[count] = found[k];
-            memcpy(out[count++], found[k] >= 0 ? list + kLoadoutSlots + (uint32_t)found[k] * kLoadoutSlot : g_pager.state[k],
-                   kLoadoutSlot);
+            memcpy(out[count++], found[k] >= 0 ? list + kLoadoutSlots + static_cast<uint32_t>(found[k]) * kLoadoutSlot :
+                   g_pager.state[k], kLoadoutSlot);
             placed[k] = 1;
             put++;
             if (by > 1) { held[k] = 1; heldIn++; }
@@ -225,9 +229,9 @@ int switchPage(uint32_t to, const char* why, int force)
         static ULONGLONG armedSince;
         static const uint8_t* stale; /* a record not waited for any more, while it names the same row */
         static int staleRow = -1;
-        const uint8_t* record = NULL;
+        const uint8_t* record = nullptr;
         int armed = force ? -1 : armedRow(&record);
-        if (!force && record == NULL) stale = NULL;
+        if (!force && record == nullptr) stale = nullptr;
         if (armed >= 0 && record == stale && armed == staleRow) armed = -1;
         else if (armed >= 0 && armedSince != 0 && GetTickCount64() - armedSince > kArmedHoldMs)
         {
@@ -241,14 +245,15 @@ int switchPage(uint32_t to, const char* why, int force)
         {
             const uint8_t* e = list + kLoadoutSlots + i * kLoadoutSlot;
             int calling = callingIn(e, now);
-            if ((!calling && (int)i != armed) || (i < count && get32(out[i]) == get32(e))) continue;
+            if ((!calling && static_cast<int>(i) != armed) || (i < count && get32(out[i]) == get32(e))) continue;
             if (calling) armedSince = 0;
             else if (armedSince == 0) armedSince = GetTickCount64();
             /* (the refit asks again every update: not logged) */
             if (!g_refitting)
                 LOG_ONCE(kLogPage, "page change (%s) held back: type %u in row %u is %s (call-in ends in %d ms)", why,
                          get32(e), i + 1, calling ? "being called in" : "in hand",
-                         (int)(((int64_t)get64(e + kEntryCallEnd) - (int64_t)now) / 1000));
+                         static_cast<int>((static_cast<int64_t>(get64(e + kEntryCallEnd)) - static_cast<int64_t>(now)) /
+                                          1000));
             return -1;
         }
         armedSince = 0;
@@ -266,7 +271,7 @@ int switchPage(uint32_t to, const char* why, int force)
                           get32(g_pager.state[k]));
             continue;
         }
-        memcpy(g_pager.state[k], list + kLoadoutSlots + (uint32_t)found[k] * kLoadoutSlot, kLoadoutSlot);
+        memcpy(g_pager.state[k], list + kLoadoutSlots + static_cast<uint32_t>(found[k]) * kLoadoutSlot, kLoadoutSlot);
     }
     memcpy(g_pager.shown, placed, sizeof g_pager.shown);
     for (uint32_t k = 0; k < g_pager.items; k++)
@@ -287,7 +292,8 @@ int switchPage(uint32_t to, const char* why, int force)
         if (g_pager.parkGone[c]) continue;
         uint32_t type = get32(g_pager.parkState[c]);
         if (parkRow[c] >= 0)
-            memcpy(g_pager.parkState[c], list + kLoadoutSlots + (uint32_t)parkRow[c] * kLoadoutSlot, kLoadoutSlot);
+            memcpy(g_pager.parkState[c], list + kLoadoutSlots + static_cast<uint32_t>(parkRow[c]) * kLoadoutSlot,
+                   kLoadoutSlot);
         else if (parkUsedUp(c, parkRow, n))
         {
             g_pager.parkGone[c] = 1;
@@ -304,24 +310,24 @@ int switchPage(uint32_t to, const char* why, int force)
         if (!inTail[c]) parkedNow++;
     }
     uint8_t* slots = list + kLoadoutSlots;
-    memcpy(slots, out, (size_t)count * kLoadoutSlot);
-    if (count < n) memset(slots + count * kLoadoutSlot, 0, (size_t)(n - count) * kLoadoutSlot);
+    memcpy(slots, out, static_cast<size_t>(count) * kLoadoutSlot);
+    if (count < n) memset(slots + count * kLoadoutSlot, 0, static_cast<size_t>(n - count) * kLoadoutSlot);
     put32(list + kLoadoutCount, count);
     g_pager.page = to;
 
     /* the rows that show another entry now must not keep the flash of the one before */
     LONG changed = 0;
     for (uint32_t i = 0; i < kGameListMax; i++)
-        if ((i < count ? get32(out[i]) : 0) != (i < n ? oldType[i] : 0)) changed |= (LONG)1 << i;
+        if ((i < count ? get32(out[i]) : 0) != (i < n ? oldType[i] : 0)) changed |= static_cast<LONG>(1) << i;
     if (changed != 0)
     {
-        InterlockedExchange64(&g_flashUntil, (LONG64)(ms + kFlashLiveMs));
+        InterlockedExchange64(&g_flashUntil, static_cast<LONG64>(ms + kFlashLiveMs));
         InterlockedOr(&g_flashRows, changed);
     }
     if (inHand)
     {
         uint32_t j = 0;
-        while (j < count && src[j] != (int)hand.row) j++;
+        while (j < count && src[j] != static_cast<int>(hand.row)) j++;
         if (j == count)
             LOG_ONCE(kLogHand, "in hand: type %u's entry (row %u) is out of the list after this change (%s)", hand.type,
                      hand.row + 1, why);
@@ -339,18 +345,19 @@ int switchPage(uint32_t to, const char* why, int force)
  * record into the pages. Without room for a page of at least kMinPage, the last picks are left out instead. */
 void augmentHook(uint8_t* record)
 {
-    uint32_t picks = record != NULL ? get32(record + kLoadoutCount) : 0;
-    if (record == NULL || picks > kMaxSlots)
+    uint32_t picks = record != nullptr ? get32(record + kLoadoutCount) : 0;
+    if (record == nullptr || picks > kMaxSlots)
     {
         g_augment(record);
         /* not a loadout of this mod's: its first 16 at most go on (the player history takes no more) */
-        uint32_t now = record != NULL ? get32(record + kLoadoutCount) : 0;
+        uint32_t now = record != nullptr ? get32(record + kLoadoutCount) : 0;
         if (now > kGameListMax && now <= kLoadoutMax)
         {
-            memset(record + kLoadoutSlots + kGameListMax * kLoadoutSlot, 0, (size_t)(now - kGameListMax) * kLoadoutSlot);
+            memset(record + kLoadoutSlots + kGameListMax * kLoadoutSlot, 0,
+                   static_cast<size_t>(now - kGameListMax) * kLoadoutSlot);
             put32(record + kLoadoutCount, kGameListMax);
-            LOG_ONCE(kLogGuard, "record %p: %u entries after the game's additions; it keeps its first 16", (void*)record,
-                     now);
+            LOG_ONCE(kLogGuard, "record %p: %u entries after the game's additions; it keeps its first 16",
+                     static_cast<void*>(record), now);
         }
         return;
     }
@@ -365,7 +372,7 @@ void augmentHook(uint8_t* record)
     for (uint32_t i = 0; i < after; i++)
     {
         pickOf[i] = -1;
-        if (matched < picks && entryType(record, i) == pickTypes[matched]) pickOf[i] = (int)matched++;
+        if (matched < picks && entryType(record, i) == pickTypes[matched]) pickOf[i] = static_cast<int>(matched++);
     }
     uint32_t added = after - matched;
     if (after <= kGameListMax)
@@ -388,13 +395,13 @@ void augmentHook(uint8_t* record)
             g_pager.shown[pickOf[i]] = 1;
         }
         g_pager.active = 1;
-        LOG_ONCE(kLogPage, "record %p: %u picks and %u the game added: %u in all, one page", (void*)record, picks, added,
-                 after);
+        LOG_ONCE(kLogPage, "record %p: %u picks and %u the game added: %u in all, one page", static_cast<void*>(record),
+                 picks, added, after);
         return;
     }
     char addedList[kLoadoutMax * 12] = "";
     for (uint32_t i = 0; i < after; i++)
-        if (pickOf[i] < 0 && lstrlenA(addedList) + 12 < (int)sizeof addedList)
+        if (pickOf[i] < 0 && lstrlenA(addedList) + 12 < static_cast<int>(sizeof addedList))
         {
             char one[12];
             wsprintfA(one, addedList[0] ? " %u" : "%u", entryType(record, i));
@@ -425,8 +432,8 @@ void augmentHook(uint8_t* record)
         char infoList[kLoadoutMax * 28] = "";
         for (uint32_t i = 0; i < after; i++)
         {
-            const uint8_t* info = pickOf[i] < 0 ? stratagemInfo(entryType(record, i)) : NULL;
-            if (info == NULL || lstrlenA(infoList) + 28 >= (int)sizeof infoList) continue;
+            const uint8_t* info = pickOf[i] < 0 ? stratagemInfo(entryType(record, i)) : nullptr;
+            if (info == nullptr || lstrlenA(infoList) + 28 >= static_cast<int>(sizeof infoList)) continue;
             char one[28];
             wsprintfA(one, " %u:%X:%u%s", entryType(record, i), get32(info + kInfoFlags), get32(info + 124u),
                       park[i] ? "p" : "");
@@ -465,15 +472,15 @@ void augmentHook(uint8_t* record)
             {
                 memcpy(g_pager.fresh[pickOf[i]], e, kLoadoutSlot);
                 memcpy(g_pager.state[pickOf[i]], e, kLoadoutSlot);
-                if ((uint32_t)pickOf[i] >= g_pager.perPage) continue;
+                if (static_cast<uint32_t>(pickOf[i]) >= g_pager.perPage) continue;
                 g_pager.shown[pickOf[i]] = 1;
             }
             memcpy(out[count++], e, kLoadoutSlot);
         }
         g_pager.active = 1;
         LOG_ONCE(kLogPage, "record %p: %u picks and %u the game added (types %s): %u pages of %u picks (local player "
-                 "id %llu)", (void*)record, picks, added, addedList, g_pager.pages, g_pager.perPage,
-                 (unsigned long long)localPeer());
+                 "id %llu)", static_cast<void*>(record), picks, added, addedList, g_pager.pages, g_pager.perPage,
+                 static_cast<unsigned long long>(localPeer()));
         if (parks != 0)
             LOG_ONCE(kLogPark, "parking: %u of the game's %u entries are out of the list until they can be used (types "
                      "%s); %u stay", parks, added, parkedList, stay);
@@ -483,14 +490,15 @@ void augmentHook(uint8_t* record)
         /* drop the last picks (past the game's four) until it fits, then the end */
         uint32_t over = after - kGameListMax, dropped = 0;
         for (uint32_t i = after; i-- > 0 && dropped < over;)
-            if (pickOf[i] >= (int)kGameSlots) { pickOf[i] = -2; dropped++; }
+            if (pickOf[i] >= static_cast<int>(kGameSlots)) { pickOf[i] = -2; dropped++; }
         for (uint32_t i = 0; i < after && count < kGameListMax; i++)
             if (pickOf[i] != -2) memcpy(out[count++], record + kLoadoutSlots + i * kLoadoutSlot, kLoadoutSlot);
         LOG_ONCE(kLogGuard, "record %p: %u picks (%u found again) and %u the game added (types %s): no room for pages; "
-                 "left out: %u extra pick(s), %u kept", (void*)record, picks, matched, added, addedList, dropped, count);
+                 "left out: %u extra pick(s), %u kept", static_cast<void*>(record), picks, matched, added, addedList,
+                 dropped, count);
     }
-    memcpy(record + kLoadoutSlots, out, (size_t)count * kLoadoutSlot);
-    memset(record + kLoadoutSlots + count * kLoadoutSlot, 0, (size_t)(after - count) * kLoadoutSlot);
+    memcpy(record + kLoadoutSlots, out, static_cast<size_t>(count) * kLoadoutSlot);
+    memset(record + kLoadoutSlots + count * kLoadoutSlot, 0, static_cast<size_t>(after - count) * kLoadoutSlot);
     put32(record + kLoadoutCount, count);
 }
 
@@ -498,10 +506,10 @@ void augmentHook(uint8_t* record)
  * pages over too: fresh uses and cooldowns, page 1, which is what the record holds. */
 uint64_t resetHook(uint64_t unused, uint32_t peer, uint8_t preset, uint32_t group)
 {
-    const uint8_t* list = g_pager.active ? localList() : NULL;
-    uint32_t before = list != NULL ? get32(list + kLoadoutCount) : 0;
+    const uint8_t* list = g_pager.active ? localList() : nullptr;
+    uint32_t before = list != nullptr ? get32(list + kLoadoutCount) : 0;
     uint64_t result = g_reset(unused, peer, preset, group);
-    if (list != NULL && get32(list + kLoadoutCount) < before)
+    if (list != nullptr && get32(list + kLoadoutCount) < before)
     {
         memcpy(g_pager.state, g_pager.fresh, sizeof g_pager.state);
         memset(g_pager.gone, 0, sizeof g_pager.gone);
@@ -533,14 +541,15 @@ uint64_t resetHook(uint64_t unused, uint32_t peer, uint8_t preset, uint32_t grou
 uint8_t* copyLoadoutHook(uint64_t unused, uint8_t* out, uint64_t peer)
 {
     uint8_t* result = g_copyLoadout(unused, out, peer);
-    if (!g_pager.active || !g_pager.paged || out == NULL || out[0] == 0 || peer != localPeer()) return result;
+    if (!g_pager.active || !g_pager.paged || out == nullptr || out[0] == 0 || peer != localPeer()) return result;
     uint8_t* record = out + 8;
     uint32_t n = get32(record + kLoadoutCount);
     if (n > kLoadoutMax) return result;
     for (uint32_t k = 0; k < g_pager.picks; k++)
         memcpy(record + kLoadoutSlots + k * kLoadoutSlot, g_pager.fresh[k], kLoadoutSlot);
     if (n > g_pager.picks)
-        memset(record + kLoadoutSlots + g_pager.picks * kLoadoutSlot, 0, (size_t)(n - g_pager.picks) * kLoadoutSlot);
+        memset(record + kLoadoutSlots + g_pager.picks * kLoadoutSlot, 0,
+               static_cast<size_t>(n - g_pager.picks) * kLoadoutSlot);
     put32(record + kLoadoutCount, g_pager.picks);
     /* the game copies it often during a mission too (lookups by type: every pick is there, with its fresh uses) */
     LOG_ONCE(kLogCopy, "loadout copied from the mission: %u entries there, the %u picks put in its place", n,
@@ -552,8 +561,8 @@ uint8_t* copyLoadoutHook(uint64_t unused, uint8_t* out, uint64_t peer)
  * moment, all of them load (and the copy the release walks later holds them all). */
 void loadAssetsHook(uint8_t* entry, uint32_t stage, uint8_t ack, uint64_t by, uint32_t extra)
 {
-    uint8_t* list = entry != NULL ? entry + kHistoryList : NULL;
-    if (list == NULL || !g_pager.active || get64(entry) != localPeer())
+    uint8_t* list = entry != nullptr ? entry + kHistoryList : nullptr;
+    if (list == nullptr || !g_pager.active || get64(entry) != localPeer())
     {
         g_loadAssets(entry, stage, ack, by, extra);
         return;
@@ -576,7 +585,7 @@ void loadAssetsHook(uint8_t* entry, uint32_t stage, uint8_t ack, uint64_t by, ui
     }
     put32(list + kLoadoutCount, count);
     g_loadAssets(entry, stage, ack, by, extra);
-    memset(list + kLoadoutSlots + n * kLoadoutSlot, 0, (size_t)(count - n) * kLoadoutSlot);
+    memset(list + kLoadoutSlots + n * kLoadoutSlot, 0, static_cast<size_t>(count - n) * kLoadoutSlot);
     put32(list + kLoadoutCount, n);
     LOG_ONCE(kLogPage, "player history load (stage %u): %u in the list, %u from the other pages with it", stage, n,
              count - n);
@@ -586,7 +595,7 @@ void loadAssetsHook(uint8_t* entry, uint32_t stage, uint8_t ack, uint64_t by, ui
 int bring(uint32_t k, const char* why)
 {
     if (!following()) return 0;
-    g_bring = (int)k;
+    g_bring = static_cast<int>(k);
     int changed = switchPage(g_pager.page, why, 1);
     g_bring = -1;
     return changed > 0 && g_pager.shown[k];
@@ -606,8 +615,8 @@ static uint64_t callActivate(uint64_t unused, uint64_t peer, uint32_t* armed, vo
 
 uint64_t activateHook(uint64_t unused, uint64_t peer, uint32_t* armed, void* where, uint8_t flag)
 {
-    uint8_t* list = g_pager.active && armed != NULL && peer == localPeer() ? localList() : NULL;
-    if (list == NULL) return callActivate(unused, peer, armed, where, flag);
+    uint8_t* list = g_pager.active && armed != nullptr && peer == localPeer() ? localList() : nullptr;
+    if (list == nullptr) return callActivate(unused, peer, armed, where, flag);
     uint32_t type = armed[0], slot = armed[1], n = get32(list + kLoadoutCount);
     const uint8_t* record;
     int inHand = armedRow(&record);
@@ -659,9 +668,10 @@ uint64_t activateHook(uint64_t unused, uint64_t peer, uint32_t* armed, void* whe
  * in-hand record's twin once a stratagem has been in hand (any ball that ends was). */
 void ballEndedHook(uint64_t unused, uint32_t player, uint32_t* ball)
 {
-    uint8_t* list = g_pager.active && ball != NULL && g_localPlayer != 0 && player == g_localPlayer ? localList() : NULL;
-    uint32_t n = list != NULL ? get32(list + kLoadoutCount) : 0;
-    if (list == NULL || n > kGameListMax)
+    uint8_t* list = g_pager.active && ball != nullptr && g_localPlayer != 0 && player == g_localPlayer ? localList() :
+                    nullptr;
+    uint32_t n = list != nullptr ? get32(list + kLoadoutCount) : 0;
+    if (list == nullptr || n > kGameListMax)
     {
         g_ballEnded(unused, player, ball);
         return;
@@ -701,7 +711,7 @@ void ballEndedHook(uint64_t unused, uint32_t player, uint32_t* ball)
 void listOpenHook(uint8_t* hud, uint8_t open)
 {
     g_listOpen(hud, open);
-    g_listIsOpen = hud != NULL && hud[kHudListOpen] != 0;
+    g_listIsOpen = hud != nullptr && hud[kHudListOpen] != 0;
 }
 
 } // namespace mss

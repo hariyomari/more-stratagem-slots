@@ -12,6 +12,6 @@ extern uint32_t g_hostSlots;
 extern int g_hostLock;
 extern uint32_t g_role;
 
-void syncHost(void);
+void syncHost();
 
 } // namespace mss

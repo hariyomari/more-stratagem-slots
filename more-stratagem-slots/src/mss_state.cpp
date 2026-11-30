@@ -25,7 +25,7 @@ NodeVec2Fn nodeSetSize;
 NodeInitFn nodeInit;
 FrameInitFn frameInit;
 SpecialModeFn specialMode;
-CommitBroadcastFn commitBroadcast; /* NULL when its code didn't match */
+CommitBroadcastFn commitBroadcast; /* nullptr when its code didn't match */
 int g_loadoutCode;   /* the loadout screen's code matched, so the count can go above 4 */
 int g_loadoutHooked; /* its hooks are in */
 int g_lateHooks;     /* the hooks went in after the first loadout screen may have been built */
@@ -95,7 +95,7 @@ uint64_t vec2(float x, float y)
     uint32_t bx, by;
     memcpy(&bx, &x, 4);
     memcpy(&by, &y, 4);
-    return (uint64_t)by << 32 | bx;
+    return static_cast<uint64_t>(by) << 32 | bx;
 }
 
 } // namespace mss

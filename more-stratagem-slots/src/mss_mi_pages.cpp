@@ -14,25 +14,25 @@ int g_parkRefit; /* ... and only for the parked entries: the page stays as it is
 volatile LONG g_inMission; /* gameTick saw the mission's state */
 
 /* The local player's id, as PlayerHistory entries hold it at +0 (0: none). */
-uint64_t localPeer(void)
+uint64_t localPeer()
 {
-    const uint8_t* network = *(const uint8_t* const*)(game + kRvaGNetwork);
-    return network != NULL ? get64(network + kNetworkLocalPeer) : 0;
+    const uint8_t* network = *reinterpret_cast<const uint8_t* const*>(game + kRvaGNetwork);
+    return network != nullptr ? get64(network + kNetworkLocalPeer) : 0;
 }
 
-/* The local player's in-mission list (the record layout), or NULL. */
-uint8_t* localList(void)
+/* The local player's in-mission list (the record layout), or nullptr. */
+uint8_t* localList()
 {
-    uint8_t* history = *(uint8_t* const*)(game + kRvaGHistory);
+    uint8_t* history = *reinterpret_cast<uint8_t* const*>(game + kRvaGHistory);
     uint64_t peer = localPeer();
-    if (history == NULL || peer == 0) return NULL;
+    if (history == nullptr || peer == 0) return nullptr;
     uint32_t n = get32(history + kHistoryCount);
     for (uint32_t i = 0; i < n && i < kHistoryMax; i++)
     {
-        uint8_t* entry = history + (size_t)i * kHistoryStride;
+        uint8_t* entry = history + static_cast<size_t>(i) * kHistoryStride;
         if (get64(entry) == peer) return entry + kHistoryList;
     }
-    return NULL;
+    return nullptr;
 }
 uint32_t pageEnd(uint32_t page)
 {
@@ -46,7 +46,7 @@ constexpr uint32_t kInfoStable = 4u;
 int selectable(uint32_t type)
 {
     const uint8_t* info = stratagemInfo(type);
-    return info != NULL && get32(info + kInfoStable) != 0 && (get32(info + kInfoFlags) & 2) != 0;
+    return info != nullptr && get32(info + kInfoStable) != 0 && (get32(info + kInfoFlags) & 2) != 0;
 }
 
 } // namespace mss

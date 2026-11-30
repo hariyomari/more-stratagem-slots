@@ -10,7 +10,7 @@ Panel* findPanel(const uint8_t* panel)
 {
     for (uint32_t i = 0; i < g_panelCount; i++)
         if (g_panels[i].panel == panel) return &g_panels[i];
-    return NULL;
+    return nullptr;
 }
 
 /* A full table reuses its oldest entry. That entry's widgets stay allocated, as a panel that still exists may point at
@@ -19,24 +19,26 @@ Panel* findPanel(const uint8_t* panel)
 Panel* addPanel(uint8_t* panel)
 {
     Panel* p = findPanel(panel);
-    if (p != NULL) return p;
-    uint8_t* widgets = (uint8_t*)VirtualAlloc(NULL, (size_t)kMaxExtra * kWidgetSize + kStripBytes + kCtlBytes,
-                                              MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    if (widgets == NULL)
+    if (p != nullptr) return p;
+    uint8_t* widgets = static_cast<uint8_t*>(
+        VirtualAlloc(nullptr, static_cast<size_t>(kMaxExtra) * kWidgetSize + kStripBytes + kCtlBytes,
+                     MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    if (widgets == nullptr)
     {
         LOG_ONCE(kLogBuild, "could not allocate the extra slot widgets (error %lu)", GetLastError());
-        return NULL;
+        return nullptr;
     }
     if (g_panelCount < kMaxPanels) p = &g_panels[g_panelCount++];
     else
     {
         p = &g_panels[g_evictNext];
         g_evictNext = (g_evictNext + 1) % kMaxPanels;
-        LOG_ONCE(kLogBuild, "panel table full: panel %p's entry goes to %p", (void*)p->panel, (void*)panel);
+        LOG_ONCE(kLogBuild, "panel table full: panel %p's entry goes to %p", static_cast<void*>(p->panel),
+                 static_cast<void*>(panel));
     }
     p->panel = panel;
     p->widgets = widgets;
-    p->strip = widgets + (size_t)kMaxExtra * kWidgetSize;
+    p->strip = widgets + static_cast<size_t>(kMaxExtra) * kWidgetSize;
     p->ctl = p->strip + kStripBytes;
     p->extra = p->rows = p->buildExtra = 0;
     p->built = 0;

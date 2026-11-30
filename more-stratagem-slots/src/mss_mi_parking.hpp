@@ -17,7 +17,7 @@ inline int parkUsedUp(uint32_t c, const int* row, uint32_t n)
     return g_pager.parkIn[c] && row[c] < 0 && n < kGameListMax;
 }
 
-int parkPending(void);
+int parkPending();
 uint32_t fitPages(const uint8_t* list);
 
 /* A list entry's fields past type (+0) and uses (+4): u64 times on the game's clock (microseconds). */
@@ -30,7 +30,7 @@ constexpr uint32_t kInfoLinked = 200u; /* u32: the type it brings along (an Eagl
 
 extern uint64_t g_viewUntil;
 
-uint64_t clockNow(void);
+uint64_t clockNow();
 int callingIn(const uint8_t* entry, uint64_t now);
 
 /* The local player's list row named by the game's in-hand records (kRvaArmedQuery), or -1. */

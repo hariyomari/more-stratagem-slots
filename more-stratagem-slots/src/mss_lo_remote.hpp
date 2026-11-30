@@ -14,7 +14,7 @@ constexpr uint32_t kRecordPeer = 0x9E8u;       /* u64: the player a loadout scre
 
 extern int g_canSend;
 
-inline uint64_t recordPeer(const uint8_t* loadout) { return loadout != NULL ? get64(loadout + kRecordPeer) : 0; }
+inline uint64_t recordPeer(const uint8_t* loadout) { return loadout != nullptr ?get64(loadout + kRecordPeer) : 0; }
 
 void onMessage(HfMod* mod, const HfEventInfo* event, void* user);
 void fillExtras(Panel* p, const uint8_t* loadout);

@@ -118,7 +118,8 @@ void buildCtl(Panel* p, uint64_t want, const char* how)
         !ctlPart(bar, kCtlCountPart, kCtlBtn + gap, kStripWidth - 2.0f * (kCtlBtn + gap), want) ||
         !ctlPart(bar, kCtlPlusPart, kStripWidth - kCtlBtn, kCtlBtn, want))
     {
-        LOG_ONCE(kLogBuild, "panel %p (%s): the count control got another UI context; none", (void*)p->panel, how);
+        LOG_ONCE(kLogBuild, "panel %p (%s): the count control got another UI context; none",
+                 static_cast<void*>(p->panel), how);
         return;
     }
     nodeSetSize(bar, vec2(kStripWidth, kStripHeight));
@@ -141,7 +142,7 @@ void ctlEditEnd(int keep)
     if (keep && g_ctlTyped[0] != 0)
     {
         uint32_t n = 0;
-        for (const char* d = g_ctlTyped; *d; d++) n = n * 10 + (uint32_t)(*d - '0');
+        for (const char* d = g_ctlTyped; *d; d++) n = n * 10 + static_cast<uint32_t>(*d - '0');
         n = n < kGameSlots ? kGameSlots : n > kMaxSlots ? kMaxSlots : n;
         setCount(n);
         playSound(0, kSoundPicked); /* a number put in: the stratagem picker's sound for a pick */
@@ -149,7 +150,7 @@ void ctlEditEnd(int keep)
     g_ctlTyped[0] = 0;
 }
 
-static void ctlEditKeys(void)
+static void ctlEditKeys()
 {
     for (;;)
     {
@@ -160,12 +161,12 @@ static void ctlEditKeys(void)
         ReleaseSRWLockExclusive(&g_typedLock);
         if (!any) break;
         if (!g_ctlEditing) continue;
-        int digit = key >= '0' && key <= '9' ? (int)(key - '0') : key >= VK_NUMPAD0 && key <= VK_NUMPAD9 ?
-                    (int)(key - VK_NUMPAD0) : -1;
+        int digit = key >= '0' && key <= '9' ? static_cast<int>(key - '0') : key >= VK_NUMPAD0 && key <= VK_NUMPAD9 ?
+                    static_cast<int>(key - VK_NUMPAD0) : -1;
         size_t len = strlen(g_ctlTyped);
         if (digit >= 0 && len < 2)
         {
-            g_ctlTyped[len] = (char)('0' + digit);
+            g_ctlTyped[len] = static_cast<char>('0' + digit);
             g_ctlTyped[len + 1] = 0;
         }
         else if (key == VK_BACK && len > 0) g_ctlTyped[len - 1] = 0;
@@ -193,16 +194,17 @@ void ctlUpdate(Panel* p, uint8_t* cursor, uint8_t cursorOff)
     int locked = countLocked();
     if (locked) ctlEditEnd(0);
     ULONGLONG ms = GetTickCount64();
-    InterlockedExchange64(&g_ctlWheelUntil, over >= 0 && !locked ? (LONG64)(ms + 250u) : 0);
+    InterlockedExchange64(&g_ctlWheelUntil, over >= 0 && !locked ? static_cast<LONG64>(ms + 250u) : 0);
     LONG steps = InterlockedExchange(&g_ctlWheelSteps, 0);
     if (steps != 0 && !locked)
     {
         ctlEditEnd(0);
-        int want = (int)ownSlots() + steps;
-        want = want < (int)kGameSlots ? (int)kGameSlots : want > (int)kMaxSlots ? (int)kMaxSlots : want;
-        if (setCount((uint32_t)want)) playSound(0, kSoundMove);
+        int want = static_cast<int>(ownSlots()) + steps;
+        want = want < static_cast<int>(kGameSlots) ? static_cast<int>(kGameSlots) :
+               want > static_cast<int>(kMaxSlots) ? static_cast<int>(kMaxSlots) : want;
+        if (setCount(static_cast<uint32_t>(want))) playSound(0, kSoundMove);
     }
-    InterlockedExchange64(&g_ctlEditSeen, (LONG64)ms);
+    InterlockedExchange64(&g_ctlEditSeen, static_cast<LONG64>(ms));
     ctlEditKeys();
     /* a click anywhere but on the count puts the number in (one on the count is ctlClick's) */
     if (InterlockedExchange(&g_ctlClicked, 0) && g_ctlEditing && over != kCtlCountPart) ctlEditEnd(1);
@@ -224,13 +226,13 @@ int ctlClick(Panel* p)
             AcquireSRWLockExclusive(&g_typedLock);
             g_typedTail = g_typedHead; /* nothing from before */
             ReleaseSRWLockExclusive(&g_typedLock);
-            InterlockedExchange64(&g_ctlEditSeen, (LONG64)GetTickCount64());
+            InterlockedExchange64(&g_ctlEditSeen, static_cast<LONG64>(GetTickCount64()));
             InterlockedExchange(&g_ctlClicked, 0);
             InterlockedExchange(&g_ctlEditing, 1);
             playSound(0, kSoundSelect);
         }
     }
-    else if (setCount(ownSlots() + (part == kCtlPlusPart ? 1u : (uint32_t)-1)))
+    else if (setCount(ownSlots() + (part == kCtlPlusPart ? 1u : static_cast<uint32_t>(-1))))
         playSound(0, kSoundPicked); /* as a typed number put in */
     ctlDraw(p);
     return 1;

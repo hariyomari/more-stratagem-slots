@@ -27,7 +27,8 @@ static void buildExtras(Panel* p, const char* how)
         if (got != want)
         {
             LOG_ONCE(kLogBuild, "panel %p (%s): the extra slots got UI context %llx, the game's slots have %llx; not shown",
-                     (void*)p->panel, how, (unsigned long long)got, (unsigned long long)want);
+                     static_cast<void*>(p->panel), how, static_cast<unsigned long long>(got),
+                     static_cast<unsigned long long>(want));
             p->failed = 1;
             return;
         }
@@ -42,8 +43,8 @@ static void buildExtras(Panel* p, const char* how)
     p->built = 1;
     p->failed = 0;
     p->focus = p->hover = p->pickRow = -1;
-    LOG_ONCE(kLogBuild, "panel %p (%s): %u extra slots linked, UI context %llx", (void*)p->panel, how, p->extra,
-             (unsigned long long)want);
+    LOG_ONCE(kLogBuild, "panel %p (%s): %u extra slots linked, UI context %llx", static_cast<void*>(p->panel), how,
+             p->extra, static_cast<unsigned long long>(want));
     p->folded = 1; /* a new loadout screen's cards start folded */
     p->clickWas = 0;
     buildStrip(p, want, how);
@@ -59,7 +60,8 @@ void fitPanel(Panel* p)
 {
     uint8_t* panel = p->panel;
     float want = kPanelHeight + (panel[kPanelExpanded] ? kPanelHeightExpanded : 0.0f) +
-                 foldOpen(p) * (float)p->rows * kSlotPitch + stripIn(p) * kStripStep + (p->ctlShown ? kCtlStep : 0.0f);
+                 foldOpen(p) * static_cast<float>(p->rows) * kSlotPitch + stripIn(p) * kStripStep +
+                 (p->ctlShown ? kCtlStep : 0.0f);
     float width, height;
     memcpy(&width, panel + kNodeSizeX, 4);
     memcpy(&height, panel + kNodeSizeY, 4);
@@ -78,16 +80,17 @@ constexpr float kHideX = 4000.0f;
 void placeSlots(Panel* p, int pickRow)
 {
     p->pickRow = pickRow;
-    float open = foldOpen(p) * (float)p->rows; /* rows under the game's four that have room, and a part of one */
+    float open = foldOpen(p) * static_cast<float>(p->rows); /* rows under the game's four that have room, and a part
+                                                             * of one */
     p->ctlShown = isCtlShown(p);
     float ctl = p->ctlShown ? kCtlStep : 0.0f, strip = stripIn(p);
     float base = kSlotOrigin + ctl + strip * kStripStep;
     for (uint32_t slot = 0; slot < panelSlots(p); slot++)
     {
-        int row = (int)(slot / kPerRow);
+        int row = static_cast<int>(slot / kPerRow);
         uint8_t* w = slot < kGameSlots ? gameSlot(p->panel, slot) : extraWidget(p, slot - kGameSlots);
-        float x = kSlotOrigin + (float)(slot % kPerRow) * kSlotPitch;
-        float y = base + (row == 0 ? open : (float)((int)p->rows - row)) * kSlotPitch;
+        float x = kSlotOrigin + static_cast<float>(slot % kPerRow) * kSlotPitch;
+        float y = base + (row == 0 ? open : static_cast<float>(static_cast<int>(p->rows) - row)) * kSlotPitch;
         float fade = 1.0f;
         if (pickRow >= 0)
         {
@@ -96,7 +99,7 @@ void placeSlots(Panel* p, int pickRow)
         }
         else if (row > 0)
         {
-            fade = (open - (float)((int)p->rows - row)) * 2.0f - 1.0f;
+            fade = (open - static_cast<float>(static_cast<int>(p->rows) - row)) * 2.0f - 1.0f;
             fade = fade < 0.0f ? 0.0f : fade > 1.0f ? 1.0f : fade;
             if (fade == 0.0f) x += kHideX;
         }
@@ -131,7 +134,7 @@ void placeSlots(Panel* p, int pickRow)
 uint8_t* localCard(uint8_t* screen)
 {
     int32_t offset;
-    memcpy(&offset, (const void*)(game + kRvaScreenCards + kLeaDisplacement), 4);
+    memcpy(&offset, reinterpret_cast<const void*>(game + kRvaScreenCards + kLeaDisplacement), 4);
     return screen + offset;
 }
 
@@ -141,71 +144,71 @@ void syncPickLayout(uint8_t* screen)
 {
     uint8_t* card = localCard(screen);
     Panel* p = findPanel(card + kCardPanel);
-    if (p == NULL || !p->built) return;
+    if (p == nullptr || !p->built) return;
     int want = -1;
     uint32_t mode = get32(screen + kScreenPickerMode);
     if (mode == kPickerStratagems && get32(card + kCardMode) == 0)
     {
         uint32_t target = get32(screen + kScreenPickerSlot);
-        if (target < panelSlots(p)) want = (int)(target / kPerRow);
+        if (target < panelSlots(p)) want = static_cast<int>(target / kPerRow);
     }
     else if (mode == kPickerBoosters && get32(card + kCardMode) == 0) want = 0;
     if (want != p->pickRow) placeSlots(p, want);
     syncFold(p); /* the picker's move on to an extra slot unfolds (closePickerHook) */
 }
 
-/* Builds a panel's extra slots at its first sight since its build. NULL when it has none. A card built at 4 stays the
- * game's until its next build, whatever the count does in between. A panel with no entry was built before the hooks.
- * It gets the count now (the first screen comes after them anyway), or nothing after late hooks, as its screen may be
- * up already. */
+/* Builds a panel's extra slots at its first sight since its build. nullptr when it has none. A card built at 4 stays
+ * the game's until its next build, whatever the count does in between. A panel with no entry was built before the
+ * hooks. It gets the count now (the first screen comes after them anyway), or nothing after late hooks, as its screen
+ * may be up already. */
 Panel* readyPanel(uint8_t* panel, const char* how)
 {
     Panel* p = findPanel(panel);
-    if (p == NULL)
+    if (p == nullptr)
     {
         if (g_lateHooks)
         {
             if (g_lateHooks)
                 LOG_ONCE(kLogBuild, "panel %p (%s): built before the loadout hooks went in; its extra slots come at its "
-                         "next build", (void*)panel, how);
-            return NULL;
+                         "next build", static_cast<void*>(panel), how);
+            return nullptr;
         }
         p = addPanel(panel);
-        if (p != NULL) p->buildExtra = g_extra;
+        if (p != nullptr) p->buildExtra = g_extra;
     }
-    if (p == NULL) return NULL;
+    if (p == nullptr) return nullptr;
     if (!p->built && !p->failed)
     {
         buildExtras(p, how);
         if (p->built) placeSlots(p, -1);
     }
-    return p->built ? p : NULL;
+    return p->built ? p : nullptr;
 }
 
-/* A type's info row from the table the game uses, or NULL. The lea names the table: the game's own, of kInfoVanilla
+/* A type's info row from the table the game uses, or nullptr. The lea names the table: the game's own, of kInfoVanilla
  * types, unless a mod adds stratagems. Then HellForge has moved it (and patched the lea) to one with room for
  * kInfoMoved types (0.4) or more (0.5: 1,024 more than the game's), and kRvaGStratagemRows holds how many it has.
  * 0.5 keeps that number there; on 0.4 the game sets it back to 149 when it loads its stratagem settings again. */
 const uint8_t* stratagemInfo(uint32_t type)
 {
-    const uint8_t* lea = (const uint8_t*)(game + kRvaCooldownTable);
+    const uint8_t* lea = reinterpret_cast<const uint8_t*>(game + kRvaCooldownTable);
     int32_t disp;
     memcpy(&disp, lea + 3, 4);
-    const uint8_t* const* table = (const uint8_t* const*)(lea + 7 + disp);
+    const uint8_t* const* table = reinterpret_cast<const uint8_t* const*>(lea + 7 + disp);
     uint32_t types = kInfoVanilla;
-    if ((uintptr_t)table != game + kRvaStratagemInfo)
+    if (reinterpret_cast<uintptr_t>(table) != game + kRvaStratagemInfo)
     {
-        types = get32((const uint8_t*)(game + kRvaGStratagemRows));
+        types = get32(reinterpret_cast<const uint8_t*>(game + kRvaGStratagemRows));
         if (types < kInfoMoved) types = kInfoMoved;
     }
-    return type != 0 && type < types ? table[type] : NULL;
+    return type != 0 && type < types ? table[type] : nullptr;
 }
 
 /* Would the refresh show this type? (its own filter: a known type with the flag, not 77 or 90 in the special mode) */
 static int isShown(uint32_t type)
 {
     const uint8_t* info = stratagemInfo(type);
-    if (info == NULL || (info[kInfoFlags] & 2) == 0) return 0;
+    if (info == nullptr || (info[kInfoFlags] & 2) == 0) return 0;
     if ((type == 77 || type == 90) && specialMode()) return 0;
     return 1;
 }
@@ -222,7 +225,7 @@ uint32_t extraEntries(const uint8_t* loadout, uint32_t* index, uint32_t* countOu
         if (shown++ < kGameSlots) continue; /* one of the game's four */
         index[found++] = j;
     }
-    if (countOut != NULL) *countOut = count;
+    if (countOut != nullptr) *countOut = count;
     return found;
 }
 

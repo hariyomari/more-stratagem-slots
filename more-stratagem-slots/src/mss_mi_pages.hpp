@@ -11,7 +11,7 @@ namespace mss
  * uses and cooldown live in its own entry, so a pick out of the list keeps them here (its cooldown is an end time: it
  * runs on). A stratagem in hand stays in the list through a page change (see "the stratagem in hand"). */
 constexpr auto kMaxItems = kMaxSlots + kGameListMax;
-typedef struct
+struct Pager
 {
     int active;     /* a loadout's picks went to the mission and were found again in its record */
     int paged;      /* its list has been in pages (more than one page, or an entry taken in) */
@@ -36,7 +36,7 @@ typedef struct
     uint8_t parkGone[kGameListMax]; /* used up during the mission */
     uint8_t parkRearm[kGameListMax]; /* as rearm, for a parked entry */
     volatile uint8_t parkWant[kGameListMax]; /* the game would show it now (parkAsk, in the HUD list's update) */
-} Pager;
+};
 
 extern Pager g_pager;
 extern int g_listIsOpen;
@@ -46,8 +46,8 @@ extern volatile LONG g_inMission;
 
 inline uint32_t entryType(const uint8_t* list, uint32_t i) { return get32(list + kLoadoutSlots + i * kLoadoutSlot); }
 
-uint64_t localPeer(void);
-uint8_t* localList(void);
+uint64_t localPeer();
+uint8_t* localList();
 
 inline uint32_t pageFirst(uint32_t page) { return page * g_pager.perPage; }
 

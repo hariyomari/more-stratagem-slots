@@ -29,7 +29,7 @@ int parkable(uint32_t type)
     case 49u:  /* Eagle Rearm: the game starts it by itself when the Eagles are spent */
         return 0;
     }
-    return stratagemInfo(type) != NULL && !selectable(type);
+    return stratagemInfo(type) != nullptr && !selectable(type);
 }
 
 /* Sets row[c] to each parked entry's row in the list, or -1, and marks that row taken. Returns how many are in. */
@@ -44,14 +44,14 @@ uint32_t findParks(const uint8_t* list, uint32_t n, uint8_t* taken, int* row)
         while (i < n && (taken[i] || get32(list + kLoadoutSlots + i * kLoadoutSlot) != type)) i++;
         if (i == n) continue;
         taken[i] = 1;
-        row[c] = (int)i;
+        row[c] = static_cast<int>(i);
         in++;
     }
     return in;
 }
 
 /* A parked entry is not where the game would have it now (in the list or out of it). */
-int parkPending(void)
+int parkPending()
 {
     for (uint32_t c = 0; c < g_pager.parks; c++)
         if (!g_pager.parkGone[c] && (g_pager.parkWant[c] != 0) != (g_pager.parkIn[c] != 0)) return 1;
@@ -136,11 +136,11 @@ constexpr uint64_t kCallHoldUs = 2000000ull; /* after a call-in ends its row fla
 uint64_t g_viewUntil; /* the HUD rows are logged until then, after a page change */
 
 /* The game's clock, or 0 (without the Eagles' code, which checks where it is read). */
-uint64_t clockNow(void)
+uint64_t clockNow()
 {
     if (!g_eaglesOk) return 0;
-    const uint8_t* clock = *(const uint8_t* const*)(game + kRvaGClock);
-    return clock != NULL ? get64(clock + 0x18) : 0;
+    const uint8_t* clock = *reinterpret_cast<const uint8_t* const*>(game + kRvaGClock);
+    return clock != nullptr ? get64(clock + 0x18) : 0;
 }
 
 /* Being called in, or its row still flashing after: its row must keep showing it. */
@@ -151,19 +151,19 @@ int callingIn(const uint8_t* entry, uint64_t now)
 }
 int armedRow(const uint8_t** record)
 {
-    *record = NULL;
+    *record = nullptr;
     if (!g_eaglesOk) return -1;
-    const uint8_t* system = *(const uint8_t* const*)(game + kRvaGArmed);
-    if (system == NULL) return -1;
+    const uint8_t* system = *reinterpret_cast<const uint8_t* const*>(game + kRvaGArmed);
+    if (system == nullptr) return -1;
     uint32_t n = get32(system + kArmedCount);
-    const uint8_t* records = *(const uint8_t* const*)(system + kArmedRecords);
+    const uint8_t* records = *reinterpret_cast<const uint8_t* const*>(system + kArmedRecords);
     uint64_t peer = localPeer();
-    if (records == NULL || peer == 0 || n > 1024) return -1;
+    if (records == nullptr || peer == 0 || n > 1024) return -1;
     for (uint32_t i = 0; i < n; i++)
     {
-        const uint8_t* r = records + (size_t)i * kArmedStride;
+        const uint8_t* r = records + static_cast<size_t>(i) * kArmedStride;
         uint32_t row = get32(r + 24);
-        if (get64(r + 16) == peer && r[1] == 0 && row < kGameListMax) { *record = r; return (int)row; }
+        if (get64(r + 16) == peer && r[1] == 0 && row < kGameListMax) { *record = r; return static_cast<int>(row); }
     }
     return -1;
 }

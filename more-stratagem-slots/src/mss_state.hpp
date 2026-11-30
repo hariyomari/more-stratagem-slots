@@ -5,7 +5,7 @@
 namespace mss
 {
 
-typedef struct
+struct Panel
 {
     uint8_t* panel;
     uint8_t* widgets; /* kMaxExtra widgets of kWidgetSize, all built. The first `extra` show */
@@ -37,7 +37,7 @@ typedef struct
     float foldPos; /* how far the extra rows are open, 0 to 1 before easing */
     LONGLONG foldTick; /* its last step by QueryPerformanceCounter, 0 while it isn't moving */
     uint32_t remoteSeen; /* the message count its extra slots were last filled at */
-} Panel;
+};
 
 inline const HfApi* hf;
 
@@ -135,8 +135,11 @@ inline void put64(uint8_t* at, uint64_t v) { memcpy(at, &v, 8); }
 
 uint64_t vec2(float x, float y);
 
-inline uint8_t* extraWidget(const Panel* p, uint32_t k) { return p->widgets + (size_t)k * kWidgetSize; }
+inline uint8_t* extraWidget(const Panel* p, uint32_t k) { return p->widgets + static_cast<size_t>(k) * kWidgetSize; }
 inline uint32_t panelSlots(const Panel* p) { return kGameSlots + p->extra; }
-inline uint8_t* gameSlot(uint8_t* panel, uint32_t i) { return panel + kPanelSlots + (size_t)i * kWidgetSize; }
+inline uint8_t* gameSlot(uint8_t* panel, uint32_t i)
+{
+    return panel + kPanelSlots + static_cast<size_t>(i) * kWidgetSize;
+}
 
 } // namespace mss

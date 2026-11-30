@@ -75,8 +75,8 @@ void buildStrip(Panel* p, uint64_t want, const char* how)
         (g_frameOn && get64(frame + kNodeContext) != want)) /* (the frame's images are made in the same call) */
     {
         LOG_ONCE(kLogBuild, "panel %p (%s): the fold strip got UI context %llx, the game's slots have %llx; no strip, "
-                 "every row shows", (void*)p->panel, how, (unsigned long long)get64(box + kNodeContext),
-                 (unsigned long long)want);
+                 "every row shows", static_cast<void*>(p->panel), how,
+                 static_cast<unsigned long long>(get64(box + kNodeContext)), static_cast<unsigned long long>(want));
         return;
     }
     nodeSetSize(box, vec2(kStripWidth, kStripHeight));
@@ -110,7 +110,7 @@ void buildStrip(Panel* p, uint64_t want, const char* how)
     p->stripPos = p->stripOk ? 1.0f : 0.0f;
     p->stripTick = 0;
     stripDraw(p);
-    LOG_ONCE(kLogFold, "panel %p (%s): fold strip linked, %s%s", (void*)p->panel, how,
+    LOG_ONCE(kLogFold, "panel %p (%s): fold strip linked, %s%s", static_cast<void*>(p->panel), how,
              p->folded ? "folded" : "unfolded",
              p->stripOk ? "" : " (not in use at this count)");
 }

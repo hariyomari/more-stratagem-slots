@@ -11,9 +11,9 @@ constexpr uint32_t kHeldGraceMs = 6000u; /* a held entry stays this long after i
 constexpr uint32_t kHandSettleMs = 200u; /* an in-hand record naming a row that holds another entry is believed after
                                           * this */
 
-typedef struct { uint8_t* record; uint8_t* twin; uint32_t type, row; } Hand;
+struct Hand { uint8_t* record; uint8_t* twin; uint32_t type, row; };
 
-inline int following(void) { return !g_pageLock && g_followOk; }
+inline int following() { return !g_pageLock && g_followOk; }
 
 int handOf(Hand* hand);
 

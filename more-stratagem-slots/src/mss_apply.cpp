@@ -19,7 +19,7 @@ int g_ticking; /* gameTick is registered */
 int g_codeChecked; /* gameLoaded checked the game's code */
 volatile LONG g_inGame; /* a mission or its loading, set by gameTick */
 
-int isInGame(void)
+int isInGame()
 {
     uint32_t state = hf->game_state(self);
     return state == HF_STATE_MISSION || state == HF_STATE_PREPARE_MISSION;
@@ -80,7 +80,7 @@ int setCount(uint32_t slots)
 }
 
 /* Runs every game update. Takes the menu's Apply at once and syncs the host's settings every kSyncEveryMs. */
-void settingsTick(void)
+void settingsTick()
 {
     static ULONGLONG synced;
     InterlockedExchange(&g_inGame, isInGame());

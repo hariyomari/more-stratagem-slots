@@ -24,12 +24,12 @@ void followHand(ULONGLONG ms)
         else
             LOG_ONCE(kLogHand, "in hand: an update after type %u's record was pointed at row %u, it names type %u, row %u"
                      "; its twin row %d%s", g_handMoved.type, g_handMoved.row + 1, hand.type, hand.row + 1,
-                     hand.twin != NULL ? (int)get32(hand.twin + kTwinRow) + 1 : 0,
+                     hand.twin != nullptr ? static_cast<int>(get32(hand.twin + kTwinRow)) + 1 : 0,
                      hand.type == g_handMoved.type && hand.row == g_handMoved.row ? " (kept)" : " (NOT kept)");
     }
-    uint8_t* list = following() ? localList() : NULL;
-    uint32_t n = list != NULL ? get32(list + kLoadoutCount) : 0;
-    if (list == NULL || n > kGameListMax) return;
+    uint8_t* list = following() ? localList() : nullptr;
+    uint32_t n = list != nullptr ? get32(list + kLoadoutCount) : 0;
+    if (list == nullptr || n > kGameListMax) return;
 
     /* The record names a row that holds another entry. Not acted on at once: when the stratagem list opens, the record
      * shows for one update with the type and row of the last stratagem thrown, before the game clears it or the next

@@ -20,16 +20,16 @@ uint32_t buildPanelHook(uint8_t* panel)
 {
     uint32_t result = g_buildPanel(panel);
     Panel* p = findPanel(panel);
-    if (p == NULL) p = addPanel(panel); /* at 4 too, its entry says it was built at 4 */
-    if (p != NULL) p->built = p->failed = p->stripOk = 0; /* the build reset the children, so relink the extras */
-    if (p != NULL) /* the old screen's focus is gone (buildExtras sets these too, but not for a card at 4) */
+    if (p == nullptr) p = addPanel(panel); /* at 4 too, its entry says it was built at 4 */
+    if (p != nullptr) p->built = p->failed = p->stripOk = 0; /* the build reset the children, so relink the extras */
+    if (p != nullptr) /* the old screen's focus is gone (buildExtras sets these too, but not for a card at 4) */
     {
         p->focus = p->hover = p->pickRow = -1;
         p->stripFocus = p->stripHover = 0;
     }
-    if (p != NULL) p->remoteSeen = 0xFFFFFFFFu; /* and another player's card fills again */
-    if (p != NULL) p->buildExtra = g_extra; /* the count this card keeps until its next build */
-    g_commitCard = NULL; /* a commit asked for on the last screen waits for this screen's refresh */
+    if (p != nullptr) p->remoteSeen = 0xFFFFFFFFu; /* and another player's card fills again */
+    if (p != nullptr) p->buildExtra = g_extra; /* the count this card keeps until its next build */
+    g_commitCard = nullptr; /* a commit asked for on the last screen waits for this screen's refresh */
     readyPanel(panel, "panel build");
     return result;
 }
@@ -51,23 +51,24 @@ int localRecord(const uint8_t* loadout)
 /* Called after a refresh that ran. */
 static void checkCount(uint8_t* panel, const uint8_t* loadout)
 {
-    if (commitBroadcast == NULL || loadout == NULL || g_inBroadcast) return;
+    if (commitBroadcast == nullptr || loadout == nullptr || g_inBroadcast) return;
     Panel* p = findPanel(panel);
-    if (p == NULL || (!p->built && p->buildExtra != 0)) return; /* not seen built, or its extras failed */
+    if (p == nullptr || (!p->built && p->buildExtra != 0)) return; /* not seen built, or its extras failed */
     uint8_t* card = panel - kCardPanel;
-    if (get64(card + kCardRecord) != (uint64_t)(uintptr_t)loadout) return; /* not the record the commit writes */
+    if (get64(card + kCardRecord) != static_cast<uint64_t>(reinterpret_cast<uintptr_t>(loadout)))
+        return; /* not the record the commit writes */
     if (recordPeer(loadout) == 0)
     {
-        LOG_ONCE(kLogTrim, "panel %p: its record %p names no player; a lower count is not cut down here", (void*)panel,
-                 (const void*)loadout);
+        LOG_ONCE(kLogTrim, "panel %p: its record %p names no player; a lower count is not cut down here",
+                 static_cast<void*>(panel), static_cast<const void*>(loadout));
         return;
     }
     if (!localRecord(loadout)) return; /* another player's card */
     uint32_t limit = p->built ? p->extra : 0, index[kMaxExtra];
-    uint32_t found = extraEntries(loadout, index, NULL, kMaxExtra);
+    uint32_t found = extraEntries(loadout, index, nullptr, kMaxExtra);
     if (found <= limit) return;
     LOG_ONCE(kLogTrim, "panel %p: its record %p holds %u picks after the first four, the card has %u slots for them: "
-             "committed again", (void*)panel, (const void*)loadout, found, limit);
+             "committed again", static_cast<void*>(panel), static_cast<const void*>(loadout), found, limit);
     g_commitCard = card;
 }
 
@@ -76,23 +77,24 @@ static void commitAgain(uint8_t* panel)
 {
     uint8_t* card = panel - kCardPanel;
     if (g_commitCard != card) return;
-    g_commitCard = NULL;
+    g_commitCard = nullptr;
     g_inBroadcast = 1;
     commitBroadcast(card, -1);
     g_inBroadcast = 0;
-    LOG_ONCE(kLogTrim, "panel %p: committed again for the count (%u slots)", (void*)panel, g_slots);
+    LOG_ONCE(kLogTrim, "panel %p: committed again for the count (%u slots)", static_cast<void*>(panel), g_slots);
 }
 
 void refreshHook(uint8_t* panel, uint8_t* loadout, uint8_t expanded, uint8_t force)
 {
     /* The refresh returns early when nothing changed. The extras are up to date then too, once they exist. */
     Panel* known = findPanel(panel);
-    int runs = force || known == NULL || !known->built || get64(panel + kPanelShown) != (uint64_t)(uintptr_t)loadout ||
+    int runs = force || known == nullptr || !known->built ||
+               get64(panel + kPanelShown) != static_cast<uint64_t>(reinterpret_cast<uintptr_t>(loadout)) ||
                panel[kPanelExpanded] != expanded;
     /* Shown for the first time, the game puts the focus on its first slot itself (without SetFocus). */
-    if (known != NULL && known->built && get64(panel + kPanelShown) == 0 && (known->focus >= 0 || known->stripFocus))
+    if (known != nullptr && known->built && get64(panel + kPanelShown) == 0 && (known->focus >= 0 || known->stripFocus))
     {
-        if (known->focus >= 0) setState(extraWidget(known, (uint32_t)known->focus), kStateFocus, 0);
+        if (known->focus >= 0) setState(extraWidget(known, static_cast<uint32_t>(known->focus)), kStateFocus, 0);
         known->focus = -1;
         known->stripFocus = 0;
         stripDraw(known);
@@ -104,7 +106,7 @@ void refreshHook(uint8_t* panel, uint8_t* loadout, uint8_t expanded, uint8_t for
         return;
     }
     Panel* p = readyPanel(panel, "first refresh");
-    if (p != NULL)
+    if (p != nullptr)
     {
         syncFold(p);
         fitPanel(p); /* the refresh set the game's height again */
@@ -142,7 +144,7 @@ void* commitHook(uint8_t* panel, uint8_t* loadout)
     /* The game's commit wipes the record's entries. Keep the extra ones first, in case this panel has no extra slots
      * to take them from (they would be lost from the profile at the next save otherwise). */
     uint32_t index[kMaxExtra], saved = 0, before = 0;
-    if (loadout != NULL)
+    if (loadout != nullptr)
     {
         saved = extraEntries(loadout, index, &before, kMaxExtra);
         for (uint32_t k = 0; k < saved; k++)
@@ -150,14 +152,14 @@ void* commitHook(uint8_t* panel, uint8_t* loadout)
     }
 
     void* result = g_commit(panel, loadout);
-    if (loadout == NULL) return result;
+    if (loadout == nullptr) return result;
     uint32_t count = get32(loadout + kLoadoutCount), gameCount = count;
     if (count > kLoadoutMax) return result;
 
     Panel* p = findPanel(panel);
     const char* from;
     uint32_t limit; /* the picks after the first four the record keeps */
-    if (p != NULL && p->built)
+    if (p != nullptr && p->built)
     {
         uint32_t types[kMaxExtra];
         for (uint32_t k = 0; k < p->extra; k++) types[k] = get32(extraWidget(p, k) + kWidgetType);
@@ -168,7 +170,7 @@ void* commitHook(uint8_t* panel, uint8_t* loadout)
     else
     {
         /* The card's count at its build (none at 4), or the count now for a card the hooks did not see built. */
-        uint32_t allowed = p != NULL ? p->buildExtra : g_extra;
+        uint32_t allowed = p != nullptr ? p->buildExtra : g_extra;
         limit = 0;
         for (uint32_t k = 0; k < saved && k < allowed && count < kGameSlots + allowed; k++, count++, limit++)
             memcpy(loadout + kLoadoutSlots + count * kLoadoutSlot, g_saved + k * kLoadoutSlot, kLoadoutSlot);
@@ -176,12 +178,15 @@ void* commitHook(uint8_t* panel, uint8_t* loadout)
     }
     /* The lobby broadcast commits into a copy of its own first and packs that copy into lists of 16 without a check:
      * the copy gets the first 16 (the card's own record, its second commit, keeps them all). */
-    const NT_TIB* tib = (const NT_TIB*)NtCurrentTeb();
-    int onStack = (uintptr_t)loadout >= (uintptr_t)tib->StackLimit && (uintptr_t)loadout < (uintptr_t)tib->StackBase;
-    if (count > kGameListMax && (onStack || (uintptr_t)__builtin_return_address(0) == game + kRvaBroadcastReturn))
+    const NT_TIB* tib = reinterpret_cast<const NT_TIB*>(NtCurrentTeb());
+    int onStack = reinterpret_cast<uintptr_t>(loadout) >= reinterpret_cast<uintptr_t>(tib->StackLimit) &&
+                  reinterpret_cast<uintptr_t>(loadout) < reinterpret_cast<uintptr_t>(tib->StackBase);
+    if (count > kGameListMax &&
+        (onStack || reinterpret_cast<uintptr_t>(__builtin_return_address(0)) == game + kRvaBroadcastReturn))
     {
-        memset(loadout + kLoadoutSlots + kGameListMax * kLoadoutSlot, 0, (size_t)(count - kGameListMax) * kLoadoutSlot);
-        LOG_ONCE(kLogGuard, "lobby broadcast: its copy %p gets the first 16 of %u", (void*)loadout, count);
+        memset(loadout + kLoadoutSlots + kGameListMax * kLoadoutSlot, 0,
+               static_cast<size_t>(count - kGameListMax) * kLoadoutSlot);
+        LOG_ONCE(kLogGuard, "lobby broadcast: its copy %p gets the first 16 of %u", static_cast<void*>(loadout), count);
         count = kGameListMax;
     }
     put32(loadout + kLoadoutCount, count);
@@ -196,7 +201,7 @@ void* commitHook(uint8_t* panel, uint8_t* loadout)
             lstrcatA(list, one);
         }
         LOG_ONCE(kLogCommit, "commit panel %p into %p: %u before, the game wrote %u, %u after, from %s; type:uses%s",
-                 (void*)panel, (void*)loadout, before, gameCount, count, from, list);
+                 static_cast<void*>(panel), static_cast<void*>(loadout), before, gameCount, count, from, list);
     }
     return result;
 }
@@ -205,7 +210,7 @@ void* commitHook(uint8_t* panel, uint8_t* loadout)
 uint64_t setFocusHook(uint8_t* panel, uint32_t index)
 {
     Panel* p = findPanel(panel);
-    if (p != NULL) unfocusExtra(p);
+    if (p != nullptr) unfocusExtra(p);
     return g_setFocus(panel, index);
 }
 
@@ -216,21 +221,21 @@ uint64_t setFocusHook(uint8_t* panel, uint32_t index)
 uint64_t hoverHook(uint8_t* panel, uint64_t unused, uint8_t cursorOff)
 {
     uint64_t result = g_hover(panel, unused, cursorOff);
-    if (g_commitCard != NULL) commitAgain(panel);
+    if (g_commitCard != nullptr) commitAgain(panel);
     Panel* p = findPanel(panel);
-    if (p == NULL || !p->built) return result;
+    if (p == nullptr || !p->built) return result;
     if (p->extra != g_extra) recount(p);
     syncState(p);
     remoteCards(p);
     int mousePath = !(inputModes()[kModeVirtualCursor] || cursorOff);
-    uint8_t* cursor = *(uint8_t**)(game + kRvaGCursor) + kCursor;
+    uint8_t* cursor = *reinterpret_cast<uint8_t**>(game + kRvaGCursor) + kCursor;
     p->hover = -1;
     for (uint32_t k = 0; k < p->extra; k++)
     {
         uint8_t* w = extraWidget(p, k);
         if (mousePath)
         {
-            if (isHovered(w)) p->hover = (int)k;
+            if (isHovered(w)) p->hover = static_cast<int>(k);
         }
         else
             setState(w, kStateHover, !cursorOff && cursorOver(cursor, w, 0));
@@ -282,7 +287,7 @@ static uint64_t rowNav(Panel* p, int32_t dir)
                 for (uint32_t slot = last - (last - col) % kPerRow; slot >= kGameSlots; slot -= kPerRow)
                     if (!isLocked(extraWidget(p, slot - kGameSlots)))
                     {
-                        focusExtra(p, (int)(slot - kGameSlots));
+                        focusExtra(p, static_cast<int>(slot - kGameSlots));
                         return kNavMoved;
                     }
             unfocusExtra(p);
@@ -306,7 +311,7 @@ static uint64_t rowNav(Panel* p, int32_t dir)
         if (!folded && k < p->extra && !isLocked(extraWidget(p, k)))
         {
             playSound(0, kSoundMove);
-            focusExtra(p, (int)k);
+            focusExtra(p, static_cast<int>(k));
             return kNavMoved;
         }
         if (!p->stripOk) return kNavPass;
@@ -315,7 +320,7 @@ static uint64_t rowNav(Panel* p, int32_t dir)
         focusStrip(p);
         return kNavMoved;
     }
-    uint32_t slot = kGameSlots + (uint32_t)p->focus, col = slot % kPerRow;
+    uint32_t slot = kGameSlots + static_cast<uint32_t>(p->focus), col = slot % kPerRow;
     if (dir == kNavDown || dir == kNavToEquipment)
     {
         int up = dir == kNavToEquipment;
@@ -334,7 +339,7 @@ static uint64_t rowNav(Panel* p, int32_t dir)
             g_setFocus(panel, col);
         }
         else
-            focusExtra(p, (int)(up ? slot - kPerRow : slot + kPerRow) - (int)kGameSlots);
+            focusExtra(p, static_cast<int>(up ? slot - kPerRow : slot + kPerRow) - static_cast<int>(kGameSlots));
         return kNavMoved;
     }
     if (dir == kNavLeft || dir == kNavRight)
@@ -360,7 +365,7 @@ static uint64_t rowNav(Panel* p, int32_t dir)
 uint64_t navHook(uint8_t* panel, uint8_t* input, uint64_t unused, uint8_t navOn)
 {
     Panel* p = findPanel(panel);
-    if (p == NULL || !p->built) return g_nav(panel, input, unused, navOn);
+    if (p == nullptr || !p->built) return g_nav(panel, input, unused, navOn);
     if (panel[kPanelExpanded] && isPressed(input, kActionSelect))
     {
         int mouse = inputModes()[kModeMouse];
@@ -368,7 +373,7 @@ uint64_t navHook(uint8_t* panel, uint8_t* input, uint64_t unused, uint8_t navOn)
         {
             playSound(0, kSoundSelect);
             focusExtra(p, p->hover);
-            LOG_ONCE(kLogPick, "click on extra slot %d", p->focus + (int)kGameSlots + 1);
+            LOG_ONCE(kLogPick, "click on extra slot %d", p->focus + static_cast<int>(kGameSlots) + 1);
             return kNavOpenClick;
         }
         if (p->stripOk && p->pickRow < 0 && (mouse ? p->stripHover : p->stripFocus))
@@ -392,13 +397,13 @@ double openPickerHook(uint8_t* screen, uint64_t unused)
 {
     /* Read before the call because the open itself may touch the card's focus. */
     Panel* p = findPanel(localCard(screen) + kCardPanel);
-    int focus = p != NULL && p->built ? p->focus : -1;
+    int focus = p != nullptr && p->built ? p->focus : -1;
     double result = g_openPicker(screen, unused);
     if (focus >= 0 && get32(screen + kScreenPickerMode) == kPickerStratagems)
     {
-        put32(screen + kScreenPickerSlot, kGameSlots + (uint32_t)focus);
+        put32(screen + kScreenPickerSlot, kGameSlots + static_cast<uint32_t>(focus));
         if (p->focus != focus) focusExtra(p, focus);
-        LOG_ONCE(kLogPick, "picker opened on extra slot %d", focus + (int)kGameSlots + 1);
+        LOG_ONCE(kLogPick, "picker opened on extra slot %d", focus + static_cast<int>(kGameSlots) + 1);
     }
     syncPickLayout(screen);
     return result;
@@ -421,14 +426,14 @@ uint8_t pickerInputHook(uint8_t* screen, uint64_t input)
  * network message for one slot is not sent for these. The commit's caller sends the whole loadout. */
 void setSlotHook(uint8_t* card, uint32_t slot, uint32_t stable)
 {
-    if (g_pickingScreen != NULL) g_picked = 1;
-    Panel* p = slot < kGameSlots ? NULL : findPanel(card + kCardPanel);
-    if (slot < kGameSlots || slot >= (p != NULL && p->built ? panelSlots(p) : g_slots))
+    if (g_pickingScreen != nullptr) g_picked = 1;
+    Panel* p = slot < kGameSlots ? nullptr : findPanel(card + kCardPanel);
+    if (slot < kGameSlots || slot >= (p != nullptr && p->built ? panelSlots(p) : g_slots))
     {
         g_setSlot(card, slot, stable); /* the game's own, which ignores slot 4 and up */
         return;
     }
-    if (p == NULL || !p->built) return;
+    if (p == nullptr || !p->built) return;
     /* The picker never sets a locked slot or stable id 0, but another mod calling the setter (a preset) might. A
      * locked slot stays empty, and 0 empties the slot, as the refresh does with type 0. */
     uint8_t* w = extraWidget(p, slot - kGameSlots);
@@ -447,14 +452,14 @@ uint64_t closePickerHook(uint8_t* screen, uint64_t unused)
         get32(card + kCardMode) == 0)
     {
         Panel* p = findPanel(card + kCardPanel);
-        if (p != NULL && p->built)
+        if (p != nullptr && p->built)
             for (uint32_t k = 0; k < p->extra; k++)
             {
                 uint8_t* w = extraWidget(p, k);
                 if (get32(w + kWidgetType) != 0 || isLocked(w)) continue;
                 put32(screen + kScreenPickerSlot, kGameSlots + k);
                 p->folded = 0; /* the picks from here on are in rows the fold hides, so unfold */
-                focusExtra(p, (int)k);
+                focusExtra(p, static_cast<int>(k));
                 LOG_ONCE(kLogPick, "picker moves on to extra slot %u", k + kGameSlots + 1);
                 syncPickLayout(screen);
                 return 0;

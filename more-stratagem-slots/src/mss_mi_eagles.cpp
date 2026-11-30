@@ -18,7 +18,7 @@ namespace mss
 static int isEagle(uint32_t type)
 {
     const uint8_t* info = stratagemInfo(type);
-    return info != NULL && get32(info + kInfoLinked) == kTypeEagleRearm;
+    return info != nullptr && get32(info + kInfoLinked) == kTypeEagleRearm;
 }
 
 static int onPage(uint32_t k) { return k < kMaxItems && g_pager.shown[k]; }
@@ -26,8 +26,8 @@ static int onPage(uint32_t k) { return k < kMaxItems && g_pager.shown[k]; }
 /* After the game started a cooldown on the local list's entry `slot`. */
 static void mirrorEagles(uint32_t slot)
 {
-    const uint8_t* list = g_eaglesOk ? localList() : NULL;
-    if (list == NULL || slot >= get32(list + kLoadoutCount) || slot >= kGameListMax) return;
+    const uint8_t* list = g_eaglesOk ? localList() : nullptr;
+    if (list == nullptr || slot >= get32(list + kLoadoutCount) || slot >= kGameListMax) return;
     const uint8_t* from = list + kLoadoutSlots + slot * kLoadoutSlot;
     uint32_t type = get32(from);
     int rearm = type == kTypeEagleRearm;
@@ -45,7 +45,8 @@ static void mirrorEagles(uint32_t slot)
     }
     if (followed == 0) return;
     LOG_ONCE(kLogEagle, "%s (type %u, row %u): %u Eagle(s) on other pages follow, cooldown ends in %d ms",
-             rearm ? "Eagle Rearm" : "Eagle", type, slot + 1, followed, (int)(((int64_t)end - (int64_t)now) / 1000));
+             rearm ? "Eagle Rearm" : "Eagle", type, slot + 1, followed,
+             static_cast<int>((static_cast<int64_t>(end) - static_cast<int64_t>(now)) / 1000));
     if (!rearm) return;
     /* the game refills the list's Eagles with uses it computes; the other pages' get their uses at ready-up */
     uint32_t n = get32(list + kLoadoutCount);
@@ -66,11 +67,13 @@ void cooldownHook(uint8_t* history, uint64_t peer, uint32_t slot, uint8_t setSta
     g_cooldown(history, peer, slot, setStart, seconds);
     if (!g_eaglesOk || !g_pager.active || peer != localPeer()) return;
     const uint8_t* list = localList();
-    if (list != NULL && slot < get32(list + kLoadoutCount) && slot < kGameListMax)
+    if (list != nullptr && slot < get32(list + kLoadoutCount) && slot < kGameListMax)
     {
         const uint8_t* e = list + kLoadoutSlots + slot * kLoadoutSlot;
         LOG_ONCE(kLogHand, "used: type %u in row %u (page %u), its call-in ends in %d ms", get32(e), slot + 1,
-                 g_pager.page + 1, (int)(((int64_t)get64(e + kEntryCallEnd) - (int64_t)clockNow()) / 1000));
+                 g_pager.page + 1,
+                 static_cast<int>((static_cast<int64_t>(get64(e + kEntryCallEnd)) -
+                                   static_cast<int64_t>(clockNow())) / 1000));
     }
     mirrorEagles(slot);
     rearmMark(slot);
@@ -111,7 +114,7 @@ uint8_t eaglesSpentHook(uint8_t* unused, uint32_t player)
 uint8_t eaglesUsedHook(uint8_t* unused, uint8_t* list)
 {
     uint8_t used = g_eaglesUsed(unused, list);
-    if (used || !g_pager.active || list == NULL || list != localList() || !eagleLeft(1)) return used;
+    if (used || !g_pager.active || list == nullptr || list != localList() || !eagleLeft(1)) return used;
     /* The game asks this to show Eagle Rearm. It shows on every page, or with page_rearm = off only on the pages that
      * hold an Eagle, as in a list of the game's own. */
     if (g_pageRearm) return 1;

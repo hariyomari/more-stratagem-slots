@@ -26,16 +26,16 @@ static int g_labelCode, g_eagleCode, g_followCode, g_ballCode, g_parkCode;
 void installLoadoutHooks(HfMod* mod)
 {
     static const struct { uint32_t rva; void* detour; void** original; } loadoutHooks[] = {
-        { kRvaCommit, (void*)commitHook, (void**)&g_commit },
-        { kRvaBuildPanel, (void*)buildPanelHook, (void**)&g_buildPanel },
-        { kRvaRefresh, (void*)refreshHook, (void**)&g_refresh },
-        { kRvaSetFocus, (void*)setFocusHook, (void**)&g_setFocus },
-        { kRvaSetSlot, (void*)setSlotHook, (void**)&g_setSlot },
-        { kRvaPickerInput, (void*)pickerInputHook, (void**)&g_pickerInput },
-        { kRvaClosePicker, (void*)closePickerHook, (void**)&g_closePicker },
-        { kRvaOpenPicker, (void*)openPickerHook, (void**)&g_openPicker },
-        { kRvaHover, (void*)hoverHook, (void**)&g_hover },
-        { kRvaNav, (void*)navHook, (void**)&g_nav },
+        { kRvaCommit, reinterpret_cast<void*>(commitHook), reinterpret_cast<void**>(&g_commit) },
+        { kRvaBuildPanel, reinterpret_cast<void*>(buildPanelHook), reinterpret_cast<void**>(&g_buildPanel) },
+        { kRvaRefresh, reinterpret_cast<void*>(refreshHook), reinterpret_cast<void**>(&g_refresh) },
+        { kRvaSetFocus, reinterpret_cast<void*>(setFocusHook), reinterpret_cast<void**>(&g_setFocus) },
+        { kRvaSetSlot, reinterpret_cast<void*>(setSlotHook), reinterpret_cast<void**>(&g_setSlot) },
+        { kRvaPickerInput, reinterpret_cast<void*>(pickerInputHook), reinterpret_cast<void**>(&g_pickerInput) },
+        { kRvaClosePicker, reinterpret_cast<void*>(closePickerHook), reinterpret_cast<void**>(&g_closePicker) },
+        { kRvaOpenPicker, reinterpret_cast<void*>(openPickerHook), reinterpret_cast<void**>(&g_openPicker) },
+        { kRvaHover, reinterpret_cast<void*>(hoverHook), reinterpret_cast<void**>(&g_hover) },
+        { kRvaNav, reinterpret_cast<void*>(navHook), reinterpret_cast<void**>(&g_nav) },
     };
     if (g_loadoutHooked || !g_loadoutCode) return;
     ULONGLONG started = GetTickCount64();
@@ -53,7 +53,7 @@ void installLoadoutHooks(HfMod* mod)
     if (g_lateHooks && g_ticking) startWheel(); /* for the count control */
     if (g_lateHooks)
         hf->log(mod, "loadout screen hooks in after %u ms (the count went above 4); a loadout screen up now gets its "
-                "extra slots the next time it opens", (unsigned)(GetTickCount64() - started));
+                "extra slots the next time it opens", static_cast<unsigned>(GetTickCount64() - started));
 }
 
 /* Every hook, in one go. Not in the game-loaded event: HellForge sends that event to the mods one after another on its
@@ -67,26 +67,28 @@ void installHooks(HfMod* mod)
     ULONGLONG started = GetTickCount64();
     /* The guards on the game's limit of 16 and the pages first, then, with extra slots, the loadout screen's. */
     static const struct { uint32_t rva; void* detour; void** original; } hooks[] = {
-        { kRvaAugment, (void*)augmentHook, (void**)&g_augment },
-        { kRvaReset, (void*)resetHook, (void**)&g_reset },
-        { kRvaLoadAssets, (void*)loadAssetsHook, (void**)&g_loadAssets },
-        { kRvaActivate, (void*)activateHook, (void**)&g_activate },
-        { kRvaListOpen, (void*)listOpenHook, (void**)&g_listOpen },
-        { kRvaCopyLoadout, (void*)copyLoadoutHook, (void**)&g_copyLoadout },
+        { kRvaAugment, reinterpret_cast<void*>(augmentHook), reinterpret_cast<void**>(&g_augment) },
+        { kRvaReset, reinterpret_cast<void*>(resetHook), reinterpret_cast<void**>(&g_reset) },
+        { kRvaLoadAssets, reinterpret_cast<void*>(loadAssetsHook), reinterpret_cast<void**>(&g_loadAssets) },
+        { kRvaActivate, reinterpret_cast<void*>(activateHook), reinterpret_cast<void**>(&g_activate) },
+        { kRvaListOpen, reinterpret_cast<void*>(listOpenHook), reinterpret_cast<void**>(&g_listOpen) },
+        { kRvaCopyLoadout, reinterpret_cast<void*>(copyLoadoutHook), reinterpret_cast<void**>(&g_copyLoadout) },
     };
     for (uint32_t i = 0; i < sizeof hooks / sizeof hooks[0]; i++)
         if (hf->hook(mod, game + hooks[i].rva, hooks[i].detour, hooks[i].original) != 0) return; /* the log says why */
     if (g_extra != 0) installLoadoutHooks(mod);
     g_labelOk = g_labelCode &&
-                 hf->hook(mod, game + kRvaListUpdate, (void*)listUpdateHook, (void**)&g_listUpdate) == 0;
+                 hf->hook(mod, game + kRvaListUpdate, reinterpret_cast<void*>(listUpdateHook),
+                          reinterpret_cast<void**>(&g_listUpdate)) == 0;
     int eagles = g_eagleCode;
     if (eagles)
     {
         static const struct { uint32_t rva; void* detour; void** original; } eagleHooks[] = {
-            { kRvaCooldown, (void*)cooldownHook, (void**)&g_cooldown },
-            { kRvaCooldownSystems, (void*)cooldownSystemsHook, (void**)&g_cooldownSystems },
-            { kRvaEaglesSpent, (void*)eaglesSpentHook, (void**)&g_eaglesSpent },
-            { kRvaEaglesUsed, (void*)eaglesUsedHook, (void**)&g_eaglesUsed },
+            { kRvaCooldown, reinterpret_cast<void*>(cooldownHook), reinterpret_cast<void**>(&g_cooldown) },
+            { kRvaCooldownSystems, reinterpret_cast<void*>(cooldownSystemsHook),
+              reinterpret_cast<void**>(&g_cooldownSystems) },
+            { kRvaEaglesSpent, reinterpret_cast<void*>(eaglesSpentHook), reinterpret_cast<void**>(&g_eaglesSpent) },
+            { kRvaEaglesUsed, reinterpret_cast<void*>(eaglesUsedHook), reinterpret_cast<void**>(&g_eaglesUsed) },
         };
         for (uint32_t i = 0; i < sizeof eagleHooks / sizeof eagleHooks[0] && eagles; i++)
             if (hf->hook(mod, game + eagleHooks[i].rva, eagleHooks[i].detour, eagleHooks[i].original) != 0)
@@ -99,20 +101,21 @@ void installHooks(HfMod* mod)
         hf->log(mod, "page_lock = off, but the pages can't follow a stratagem in hand here: they are locked while one is "
                 "in hand or being called in");
     int ball = g_followOk && g_ballCode &&
-               hf->hook(mod, game + kRvaBallEnded, (void*)ballEndedHook, (void**)&g_ballEnded) == 0;
+               hf->hook(mod, game + kRvaBallEnded, reinterpret_cast<void*>(ballEndedHook),
+                        reinterpret_cast<void**>(&g_ballEnded)) == 0;
     /* parking asks in the label's hook and tells a loadout's stratagems by the Eagles' table */
     g_parkOk = g_labelOk && g_eaglesOk && g_parkCode;
-    if (g_parkOk) g_available = (AvailableFn)(game + kRvaAvailable);
+    if (g_parkOk) g_available = reinterpret_cast<AvailableFn>(game + kRvaAvailable);
     if (g_ticking) startWheel(); /* with page_wheel off there is no thread until it is turned on */
     g_hooked = 1;
     hf->log(mod, "ready (hooks in after %u ms): %u stratagem slots%s, fold strip %s, page label %s, Eagles across pages "
             "%s, mouse wheel %s, parking %s, pages %s, thrown stratagem's end %s",
-            (unsigned)(GetTickCount64() - started), g_slots,
+            static_cast<unsigned>(GetTickCount64() - started), g_slots,
             g_extra == 0 ? " (the game's loadout screen until the count goes above 4; pages for what other mods add)" :
             !g_loadoutHooked ? " (loadout screen hooks refused: the game's)" : "",
             !g_foldOn ? "off" : g_frameOn ? "on" : "on (no outline)",
             g_labelOk ? "on" : "off",
-            g_eaglesOk ? "on" : "off", g_wheelThread != NULL ? "on" : "off", g_parkOk ? "on" : "off",
+            g_eaglesOk ? "on" : "off", g_wheelThread != nullptr ? "on" : "off", g_parkOk ? "on" : "off",
             following() ? "follow a stratagem in hand" : "locked while a stratagem is in hand or being called in",
             ball ? "hooked" : "not hooked");
 }
@@ -122,7 +125,7 @@ void installHooks(HfMod* mod)
 static void gameLoaded(HfMod* mod, HfEvent event, void* user)
 {
     (void)event; (void)user;
-    game = hf->module_base("game.dll", NULL);
+    game = hf->module_base("game.dll", nullptr);
     if (game == 0) return;
     for (uint32_t i = 0; i < kCodeCount; i++)
         if (!hf->code_matches(game + kCode[i].rva, kCode[i].pattern))
@@ -141,27 +144,27 @@ static void gameLoaded(HfMod* mod, HfEvent event, void* user)
             g_loadoutCode = 0;
         }
     if (g_loadoutCode && hf->code_matches(game + kRvaCommitBroadcast, kCommitBroadcastCode))
-        commitBroadcast = (CommitBroadcastFn)(game + kRvaCommitBroadcast);
+        commitBroadcast = reinterpret_cast<CommitBroadcastFn>(game + kRvaCommitBroadcast);
     else if (g_loadoutCode)
         hf->log(mod, "the game's card commit (0x%X) is not the code this mod knows: a lower count cuts a loadout down at "
                 "the player's next pick", kRvaCommitBroadcast);
     g_codeChecked = 1;
     if (!g_loadoutCode && g_extra != 0) g_slots = kGameSlots, g_extra = 0; /* applySettings keeps it so */
-    widgetInit = (WidgetInitFn)(game + kRvaWidgetInit);
-    widgetSetType = (WidgetSetTypeFn)(game + kRvaWidgetSetType);
-    nodeSetPosition = (NodeVec2Fn)(game + kRvaNodeSetPosition);
-    nodeSetPivot = (NodeVec2Fn)(game + kRvaNodeSetPivot);
-    nodeSetAnchor = (NodeVec2Fn)(game + kRvaNodeSetAnchor);
-    nodeAddChild = (NodeAddChildFn)(game + kRvaNodeAddChild);
-    nodeSetSize = (NodeVec2Fn)(game + kRvaNodeSetSize);
-    specialMode = (SpecialModeFn)(game + kRvaSpecialMode);
-    stableToType = (StableToTypeFn)(game + kRvaStableToType);
-    playSound = (PlaySoundFn)(game + kRvaPlaySound);
-    inputIndex = (InputIndexFn)(game + kRvaInputIndex);
-    navDir = (NavDirFn)(game + kRvaNavDir);
-    cursorOver = (CursorOverFn)(game + kRvaCursorOver);
-    applyState = (ApplyStateFn)(game + kRvaApplyState);
-    isHovered = (IsHoveredFn)(game + kRvaIsHovered);
+    widgetInit = reinterpret_cast<WidgetInitFn>(game + kRvaWidgetInit);
+    widgetSetType = reinterpret_cast<WidgetSetTypeFn>(game + kRvaWidgetSetType);
+    nodeSetPosition = reinterpret_cast<NodeVec2Fn>(game + kRvaNodeSetPosition);
+    nodeSetPivot = reinterpret_cast<NodeVec2Fn>(game + kRvaNodeSetPivot);
+    nodeSetAnchor = reinterpret_cast<NodeVec2Fn>(game + kRvaNodeSetAnchor);
+    nodeAddChild = reinterpret_cast<NodeAddChildFn>(game + kRvaNodeAddChild);
+    nodeSetSize = reinterpret_cast<NodeVec2Fn>(game + kRvaNodeSetSize);
+    specialMode = reinterpret_cast<SpecialModeFn>(game + kRvaSpecialMode);
+    stableToType = reinterpret_cast<StableToTypeFn>(game + kRvaStableToType);
+    playSound = reinterpret_cast<PlaySoundFn>(game + kRvaPlaySound);
+    inputIndex = reinterpret_cast<InputIndexFn>(game + kRvaInputIndex);
+    navDir = reinterpret_cast<NavDirFn>(game + kRvaNavDir);
+    cursorOver = reinterpret_cast<CursorOverFn>(game + kRvaCursorOver);
+    applyState = reinterpret_cast<ApplyStateFn>(game + kRvaApplyState);
+    isHovered = reinterpret_cast<IsHoveredFn>(game + kRvaIsHovered);
 
     g_labelCode = 1;
     for (uint32_t i = 0; i < kLabelCodeCount && g_labelCode; i++)
@@ -173,29 +176,29 @@ static void gameLoaded(HfMod* mod, HfEvent event, void* user)
         }
     if (g_labelCode)
     {
-        textInit = (NodeFn)(game + kRvaTextInit);
-        textFont = (TextFontFn)(game + kRvaTextFont);
-        nodeLayout = (NodeFn)(game + kRvaNodeLayout);
-        textChanged = (NodeFn)(game + kRvaTextChanged);
-        textRelease = (TextReleaseFn)(game + kRvaTextRelease);
-        nodeSetLayer = (NodeSetLayerFn)(game + kRvaNodeSetLayer);
-        nodeSetAlpha = (NodeSetAlphaFn)(game + kRvaNodeSetAlpha);
-        nodeSetColor = (NodeSetColorFn)(game + kRvaNodeSetColor);
-        nodeSetVisible = (NodeSetVisibleFn)(game + kRvaNodeSetVisible);
+        textInit = reinterpret_cast<NodeFn>(game + kRvaTextInit);
+        textFont = reinterpret_cast<TextFontFn>(game + kRvaTextFont);
+        nodeLayout = reinterpret_cast<NodeFn>(game + kRvaNodeLayout);
+        textChanged = reinterpret_cast<NodeFn>(game + kRvaTextChanged);
+        textRelease = reinterpret_cast<TextReleaseFn>(game + kRvaTextRelease);
+        nodeSetLayer = reinterpret_cast<NodeSetLayerFn>(game + kRvaNodeSetLayer);
+        nodeSetAlpha = reinterpret_cast<NodeSetAlphaFn>(game + kRvaNodeSetAlpha);
+        nodeSetColor = reinterpret_cast<NodeSetColorFn>(game + kRvaNodeSetColor);
+        nodeSetVisible = reinterpret_cast<NodeSetVisibleFn>(game + kRvaNodeSetVisible);
     }
     /* the fold strip is a box and a rectangle of the game's own, and a text node like the label's */
     g_foldOn = g_labelCode && hf->code_matches(game + kRvaNodeInit, kNodeInitCode);
     if (!g_foldOn)
         hf->log(mod, "the game's %s is not the code this mod knows: no fold strip, the loadout card shows every row",
                 g_labelCode ? "node init (0x1446840)" : "text code");
-    nodeInit = (NodeInitFn)(game + kRvaNodeInit);
+    nodeInit = reinterpret_cast<NodeInitFn>(game + kRvaNodeInit);
     g_frameOn = g_foldOn && hf->code_matches(game + kRvaFrameInit, kFrameInitCode) &&
                  hf->code_matches(game + kRvaFrameLayout, kFrameLayoutCode);
     if (g_foldOn && !g_frameOn)
         hf->log(mod, "the game's frame code (0x17909F0, 0x1791380) is not the code this mod knows: the fold strip has "
                 "no outline");
-    frameInit = (FrameInitFn)(game + kRvaFrameInit);
-    frameLayout = (NodeFn)(game + kRvaFrameLayout);
+    frameInit = reinterpret_cast<FrameInitFn>(game + kRvaFrameInit);
+    frameLayout = reinterpret_cast<NodeFn>(game + kRvaFrameLayout);
     g_eagleCode = 1;
     for (uint32_t i = 0; i < kEagleCodeCount && g_eagleCode; i++)
         if (!hf->code_matches(game + kEagleCode[i].rva, kEagleCode[i].pattern))
@@ -227,7 +230,7 @@ static void gameLoaded(HfMod* mod, HfEvent event, void* user)
                     "in the list", kParkCode[i].name, kParkCode[i].rva);
             g_parkCode = 0;
         }
-    if (hf_on_game_thread(mod, gameTick, NULL) != 0)
+    if (hf_on_game_thread(mod, gameTick, nullptr) != 0)
     {
         hf->log(mod, "no game-thread update (HellForge too old?): the page keys do nothing; pages still change for a "
                 "stratagem in hand. The hooks go in now");
@@ -254,12 +257,12 @@ extern "C" HF_MOD_EXPORT int hellforge_mod_init(const HfApi* api, HfMod* mod)
     loadSettings();
     applySettings(1);
     if (g_extra == 0) hf->log(mod, "slots = 4: the game's loadout screen; pages only for what other mods add");
-    if (api->on(mod, HF_EVENT_GAME_LOADED, gameLoaded, NULL) != 0) return 1; /* on: 0 on success */
+    if (api->on(mod, HF_EVENT_GAME_LOADED, gameLoaded, nullptr) != 0) return 1; /* on: 0 on success */
     /* other players' cards (remoteCards) and the host's settings need the mod channel, which is SDK 16. Done whatever
      * the count, as a player at 4 may follow a host above it. */
     if (api->size >= offsetof(HfApi, send) + sizeof(void*))
     {
-        g_canSend = api->subscribe(mod, HF_ON_MESSAGE, onMessage, NULL, 0) == 1;
+        g_canSend = api->subscribe(mod, HF_ON_MESSAGE, onMessage, nullptr, 0) == 1;
         if (!g_canSend) hf->log(mod, "no messages from the other players: their cards show only their first 4");
     }
     g_canShare = api->size >= offsetof(HfApi, share_get) + sizeof(void*);

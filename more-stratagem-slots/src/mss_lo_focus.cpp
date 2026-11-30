@@ -14,7 +14,7 @@ void setState(uint8_t* widget, uint16_t bit, int on)
 {
     uint16_t state, now;
     memcpy(&state, widget + kWidgetState, 2);
-    now = on ? (uint16_t)(state | bit) : (uint16_t)(state & ~bit);
+    now = on ? static_cast<uint16_t>(state | bit) : static_cast<uint16_t>(state & ~bit);
     if (now == state) return;
     memcpy(widget + kWidgetState, &now, 2);
     applyState(widget);
@@ -30,11 +30,11 @@ int isLocked(const uint8_t* widget)
 /* The game's focus goes to its slot 4, drawn unfocused, and extra slot k is drawn focused in its place. */
 void focusExtra(Panel* p, int k)
 {
-    if (p->focus >= 0) setState(extraWidget(p, (uint32_t)p->focus), kStateFocus, 0);
+    if (p->focus >= 0) setState(extraWidget(p, static_cast<uint32_t>(p->focus)), kStateFocus, 0);
     g_setFocus(p->panel, kGameSlots - 1);
     setState(gameSlot(p->panel, kGameSlots - 1), kStateFocus, 0);
     p->focus = k;
-    setState(extraWidget(p, (uint32_t)k), kStateFocus, 1);
+    setState(extraWidget(p, static_cast<uint32_t>(k)), kStateFocus, 1);
     if (p->stripFocus)
     {
         p->stripFocus = 0;
@@ -45,7 +45,7 @@ void focusExtra(Panel* p, int k)
 /* The same for the fold strip. navHook gives the select button to the strip while it has the focus. */
 void focusStrip(Panel* p)
 {
-    if (p->focus >= 0) setState(extraWidget(p, (uint32_t)p->focus), kStateFocus, 0);
+    if (p->focus >= 0) setState(extraWidget(p, static_cast<uint32_t>(p->focus)), kStateFocus, 0);
     p->focus = -1;
     g_setFocus(p->panel, kGameSlots - 1);
     setState(gameSlot(p->panel, kGameSlots - 1), kStateFocus, 0);
@@ -57,7 +57,7 @@ void focusStrip(Panel* p)
 void unfocusExtra(Panel* p)
 {
     if (p->focus < 0 && !p->stripFocus) return;
-    if (p->focus >= 0) setState(extraWidget(p, (uint32_t)p->focus), kStateFocus, 0);
+    if (p->focus >= 0) setState(extraWidget(p, static_cast<uint32_t>(p->focus)), kStateFocus, 0);
     p->focus = -1;
     if (p->stripFocus)
     {
@@ -83,7 +83,8 @@ static void stepTo(float* pos, LONGLONG* tick, float to, int atOnce, LONGLONG no
     if (atOnce) *pos = to;
     else if (*tick != 0)
     {
-        float step = (float)((double)(now - *tick) / (double)perSecond) / kFoldSeconds;
+        float step = static_cast<float>(static_cast<double>(now - *tick) / static_cast<double>(perSecond)) /
+                     kFoldSeconds;
         if (to > *pos) *pos = *pos + step < to ? *pos + step : to;
         else *pos = *pos - step > to ? *pos - step : to;
     }
@@ -142,13 +143,13 @@ void recount(Panel* p)
     p->rows = (panelSlots(p) - 1) / kPerRow;
     for (uint32_t k = p->extra; k < was; k++)
         if (get32(extraWidget(p, k) + kWidgetType) != 0) widgetSetType(extraWidget(p, k), 0);
-    if (p->focus >= (int)p->extra) unfocusExtra(p);
+    if (p->focus >= static_cast<int>(p->extra)) unfocusExtra(p);
     p->hover = -1;
-    LOG_ONCE(kLogFold, "panel %p: %u -> %u extra slots on the open card", (void*)p->panel, was, p->extra);
-    const uint8_t* loadout = (const uint8_t*)(uintptr_t)get64(p->panel + kPanelShown);
+    LOG_ONCE(kLogFold, "panel %p: %u -> %u extra slots on the open card", static_cast<void*>(p->panel), was, p->extra);
+    const uint8_t* loadout = reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(get64(p->panel + kPanelShown)));
     uint8_t* card = p->panel - kCardPanel;
-    if (p->extra < was && commitBroadcast != NULL && loadout != NULL && localRecord(loadout) &&
-        get64(card + kCardRecord) == (uint64_t)(uintptr_t)loadout)
+    if (p->extra < was && commitBroadcast != nullptr && loadout != nullptr && localRecord(loadout) &&
+        get64(card + kCardRecord) == static_cast<uint64_t>(reinterpret_cast<uintptr_t>(loadout)))
         g_commitCard = card;
     placeSlots(p, p->pickRow);
     syncState(p);
@@ -159,7 +160,7 @@ void toggleFold(Panel* p)
 {
     p->folded = !p->folded;
     playSound(0, kSoundSelect);
-    LOG_ONCE(kLogFold, "fold strip of panel %p: %s", (void*)p->panel, p->folded ? "folded" : "unfolded");
+    LOG_ONCE(kLogFold, "fold strip of panel %p: %s", static_cast<void*>(p->panel), p->folded ? "folded" : "unfolded");
     syncFold(p);
 }
 

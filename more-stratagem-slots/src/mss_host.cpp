@@ -13,14 +13,14 @@ namespace mss
 constexpr uint64_t kHostRowKey = 0x5453484D5353ull; /* "MSSHST" */
 constexpr uint32_t kHostMagic = 0x3148534Du;        /* "MSH1" */
 constexpr uint32_t kShareRetryMs = 5000u;
-typedef struct { uint32_t magic, slots, page_lock; } HostRow;
+struct HostRow { uint32_t magic, slots, page_lock; };
 int g_canShare; /* this HellForge has the shared table and the session's role */
 int g_hostOn;   /* joined with the host's row there, so its settings are in force */
 uint32_t g_hostSlots;
 int g_hostLock;
 uint32_t g_role = HF_SESSION_SOLO;
 
-void syncHost(void)
+void syncHost()
 {
     if (!g_canShare) return;
     HfSession session;

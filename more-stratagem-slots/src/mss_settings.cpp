@@ -39,14 +39,14 @@ static uint32_t parseKey(const char* v)
     if (_strnicmp(v, "minus", 5) == 0 && isKeyEnd(v[5])) return VK_OEM_MINUS;
     int end1 = isKeyEnd(v[1]);
     if (((*v >= 'A' && *v <= 'Z') || (*v >= 'a' && *v <= 'z') || (*v >= '0' && *v <= '9')) && end1)
-        return (uint32_t)(*v >= 'a' && *v <= 'z' ? *v - 'a' + 'A' : *v);
+        return static_cast<uint32_t>(*v >= 'a' && *v <= 'z' ? *v - 'a' + 'A' : *v);
     uint32_t code = 0;
     if ((*v == 'F' || *v == 'f') && v[1] >= '1' && v[1] <= '9')
     {
-        for (v++; *v >= '0' && *v <= '9' && code < 100; v++) code = code * 10 + (uint32_t)(*v - '0');
+        for (v++; *v >= '0' && *v <= '9' && code < 100; v++) code = code * 10 + static_cast<uint32_t>(*v - '0');
         return code >= 1 && code <= 24 ? VK_F1 + code - 1 : 0;
     }
-    for (; *v >= '0' && *v <= '9' && code < 256; v++) code = code * 10 + (uint32_t)(*v - '0');
+    for (; *v >= '0' && *v <= '9' && code < 256; v++) code = code * 10 + static_cast<uint32_t>(*v - '0');
     return code < 255 ? code : 0;
 }
 
@@ -63,7 +63,7 @@ static int parseCombo(const char* v, uint32_t* key, uint32_t* mods)
     for (;;)
     {
         char* plus = strchr(part, '+');
-        if (plus == NULL) break;
+        if (plus == nullptr) break;
         if (plus == part) /* a "+" on its own is the Plus key, the last part */
             break;
         *plus = 0;
@@ -86,19 +86,19 @@ static int parseCombo(const char* v, uint32_t* key, uint32_t* mods)
 static int oldSettingsPath(char* path, size_t size, wchar_t* wide, int wideCount)
 {
     const char* folder = hf->mod_folder(self);
-    if (folder == NULL || strlen(folder) + sizeof SETTINGS_NAME + 2 > size) return 0;
+    if (folder == nullptr || strlen(folder) + sizeof SETTINGS_NAME + 2 > size) return 0;
     strcpy(path, folder);
-    char* mods = NULL;
+    char* mods = nullptr;
     for (char* p = path; *p; p++)
     {
         if (*p == '/') *p = '\\';
         if (*p == '\\' && _strnicmp(p + 1, "mods", 4) == 0 && (p[5] == '\\' || p[5] == '/')) mods = p;
     }
-    if (mods != NULL) mods[5] = 0; /* cut after the last "\mods" in the path */
+    if (mods != nullptr) mods[5] = 0; /* cut after the last "\mods" in the path */
     else
     {
         char* slash = strrchr(path, '\\');
-        if (slash == NULL) return 0;
+        if (slash == nullptr) return 0;
         *slash = 0; /* the folder's parent */
     }
     strcat(path, "\\" SETTINGS_NAME);
@@ -112,7 +112,7 @@ static int settingsPath(wchar_t* path, DWORD count, int make)
     DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH);
     if (n == 0 || n >= MAX_PATH || n + 64 >= count) return 0;
     wsprintfW(path, L"%s\\" SETTINGS_FOLDER, local);
-    if (make) CreateDirectoryW(path, NULL);
+    if (make) CreateDirectoryW(path, nullptr);
     lstrcatW(path, L"\\more-stratagem-slots.ini");
     return 1;
 }
@@ -121,7 +121,8 @@ static int settingsPath(wchar_t* path, DWORD count, int make)
 int readText(const wchar_t* path, char* text, DWORD size, int* missing)
 {
     *missing = 0;
-    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
+    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0,
+                              nullptr);
     if (file == INVALID_HANDLE_VALUE)
     {
         DWORD error = GetLastError();
@@ -130,7 +131,7 @@ int readText(const wchar_t* path, char* text, DWORD size, int* missing)
         return 0;
     }
     DWORD got = 0;
-    BOOL ok = ReadFile(file, text, size - 1, &got, NULL);
+    BOOL ok = ReadFile(file, text, size - 1, &got, nullptr);
     CloseHandle(file);
     if (!ok) return 0;
     text[got] = 0;
@@ -141,17 +142,17 @@ int readText(const wchar_t* path, char* text, DWORD size, int* missing)
 static void parseSettings(char* text, Settings* s, const char* where)
 {
     int oldHold = 0, oldPerRow = 0;
-    for (char* line = text; line != NULL && *line;)
+    for (char* line = text; line != nullptr && *line;)
     {
         char* end = strchr(line, '\n');
-        if (end != NULL) *end = 0;
+        if (end != nullptr) *end = 0;
         while (*line == ' ' || *line == '\t') line++;
         char* eq = strchr(line, '=');
-        if (*line != '#' && *line != ';' && eq != NULL)
+        if (*line != '#' && *line != ';' && eq != nullptr)
         {
             char* keyEnd = eq;
             while (keyEnd > line && (keyEnd[-1] == ' ' || keyEnd[-1] == '\t')) keyEnd--;
-            size_t keyLen = (size_t)(keyEnd - line);
+            size_t keyLen = static_cast<size_t>(keyEnd - line);
             const char* v = eq + 1;
             while (*v == ' ' || *v == '\t') v++;
             int isPrev = keyLen == 9 && memcmp(line, "page_prev", 9) == 0;
@@ -190,7 +191,7 @@ static void parseSettings(char* text, Settings* s, const char* where)
                 int digits = 0;
                 for (; *v >= '0' && *v <= '9'; v++)
                 {
-                    value = value * 10 + (uint32_t)(*v - '0');
+                    value = value * 10 + static_cast<uint32_t>(*v - '0');
                     digits = 1;
                     if (value > 1000) break;
                 }
@@ -198,7 +199,7 @@ static void parseSettings(char* text, Settings* s, const char* where)
                 else if (digits && keyLen == 13 && memcmp(line, "collapse_rows", 13) == 0) s->collapseRows = value;
             }
         }
-        line = end != NULL ? end + 1 : NULL;
+        line = end != nullptr ? end + 1 : nullptr;
     }
     hf->log(self, "read %s: slots = %u, collapse_rows = %u (before limits), collapse %s, collapse_animate %s, page keys "
             "0x%02X / 0x%02X, menu_key 0x%02X (modifiers %u), page_wheel %s, page_wheel_invert %s, page_lock %s, "
@@ -217,7 +218,7 @@ static void parseSettings(char* text, Settings* s, const char* where)
 /* The key as the file writes it, the reverse of parseKey. */
 static void keyText(uint32_t key, char* out)
 {
-    if ((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9')) { out[0] = (char)key; out[1] = 0; }
+    if ((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9')) { out[0] = static_cast<char>(key); out[1] = 0; }
     else if (key == VK_OEM_PLUS || key == VK_ADD) lstrcpyA(out, "Plus");
     else if (key == VK_OEM_MINUS || key == VK_SUBTRACT) lstrcpyA(out, "Minus");
     else if (key >= VK_F1 && key <= VK_F24) wsprintfA(out, "F%u", key - VK_F1 + 1);
@@ -225,7 +226,7 @@ static void keyText(uint32_t key, char* out)
 }
 
 /* Writes g_own to a temporary file first, then moves it over the settings file. */
-int writeSettings(void)
+int writeSettings()
 {
     wchar_t path[MAX_PATH + 64], temp[MAX_PATH + 72];
     if (!settingsPath(path, MAX_PATH + 64, 1)) return 0;
@@ -279,16 +280,16 @@ int writeSettings(void)
         s->slots, s->collapse ? "on" : "off", s->collapseRows, s->collapseAnimate ? "on" : "off", prev, next,
         s->wheel ? "on" : "off", s->wheelInvert ? "on" : "off", s->page_lock ? "on" : "off",
         s->page_added ? "on" : "off", s->pageRearm ? "on" : "off", menu);
-    if (n <= 0 || n >= (int)sizeof text) return 0;
+    if (n <= 0 || n >= static_cast<int>(sizeof text)) return 0;
     wsprintfW(temp, L"%s.tmp", path);
-    HANDLE file = CreateFileW(temp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    HANDLE file = CreateFileW(temp, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE)
     {
         LOG_ONCE(kLogSettings, "the settings file could not be written (error %lu)", GetLastError());
         return 0;
     }
     DWORD written = 0;
-    BOOL ok = WriteFile(file, text, (DWORD)n, &written, NULL) && written == (DWORD)n;
+    BOOL ok = WriteFile(file, text, static_cast<DWORD>(n), &written, nullptr) && written == static_cast<DWORD>(n);
     CloseHandle(file);
     if (ok) ok = MoveFileExW(temp, path, MOVEFILE_REPLACE_EXISTING);
     if (!ok)
@@ -302,7 +303,7 @@ int writeSettings(void)
 
 /* The defaults, then the settings file, then the old file over it when it is there. The settings file is written when
  * the old file was read or it was missing. */
-void loadSettings(void)
+void loadSettings()
 {
     static char text[4096]; /* not on the stack, init runs on HellForge's thread */
     g_own = kDefaults;
