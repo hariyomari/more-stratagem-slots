@@ -1,0 +1,52 @@
+/* ---- pages ------------------------------------------------------------------------------------------------------- */
+#include "mss_mi_pages.hpp"
+#include "mss_game.hpp"
+#include "mss_state.hpp"
+#include "mss_lo_widgets.hpp"
+
+namespace mss
+{
+
+Pager g_pager;
+int g_listIsOpen;
+int g_refitting; /* the page change under way is the update's own, not the player's */
+int g_parkRefit; /* ... and only for the parked entries: the page stays as it is */
+volatile LONG g_inMission; /* gameTick saw the mission's state */
+
+/* The local player's id, as PlayerHistory entries hold it at +0 (0: none). */
+uint64_t localPeer(void)
+{
+    const uint8_t* network = *(const uint8_t* const*)(game + kRvaGNetwork);
+    return network != NULL ? get64(network + kNetworkLocalPeer) : 0;
+}
+
+/* The local player's in-mission list (the record layout), or NULL. */
+uint8_t* localList(void)
+{
+    uint8_t* history = *(uint8_t* const*)(game + kRvaGHistory);
+    uint64_t peer = localPeer();
+    if (history == NULL || peer == 0) return NULL;
+    uint32_t n = get32(history + kHistoryCount);
+    for (uint32_t i = 0; i < n && i < kHistoryMax; i++)
+    {
+        uint8_t* entry = history + (size_t)i * kHistoryStride;
+        if (get64(entry) == peer) return entry + kHistoryList;
+    }
+    return NULL;
+}
+uint32_t pageEnd(uint32_t page)
+{
+    uint32_t end = (page + 1) * g_pager.perPage;
+    return end < g_pager.items ? end : g_pager.items;
+}
+
+/* A stratagem a player can put in a loadout: a stable id, and the flag the loadout's own refresh shows a type by. The
+ * mission's own (Reinforce, Resupply, Eagle Rearm, objective stratagems) are not. */
+constexpr uint32_t kInfoStable = 4u;
+int selectable(uint32_t type)
+{
+    const uint8_t* info = stratagemInfo(type);
+    return info != NULL && get32(info + kInfoStable) != 0 && (get32(info + kInfoFlags) & 2) != 0;
+}
+
+} // namespace mss
