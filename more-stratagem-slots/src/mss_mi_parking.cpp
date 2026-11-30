@@ -10,6 +10,13 @@ using globals::hfGame;
 using globals::pageAdded;
 using globals::pager;
 
+namespace
+{
+
+constexpr uint64_t kCallHoldUs = 2000000ull; /* after a call-in ends its row flashes 1.5 s ("activating") */
+
+} // namespace
+
 namespace parking
 {
 
@@ -144,13 +151,6 @@ uint32_t fit(const uint8_t* list)
 
 } // namespace pages
 
-namespace parking
-{
-
-constexpr uint64_t kCallHoldUs = 2000000ull; /* after a call-in ends its row flashes 1.5 s ("activating") */
-
-} // namespace parking
-
 namespace globals
 {
 
@@ -178,7 +178,7 @@ namespace pages
 int callingIn(const uint8_t* entry, uint64_t now)
 {
     uint64_t end = game::get64(entry + game::kEntryCallEnd);
-    return now != 0 && end != 0 && now < end + parking::kCallHoldUs;
+    return now != 0 && end != 0 && now < end + kCallHoldUs;
 }
 
 } // namespace pages

@@ -16,7 +16,7 @@ using globals::pager;
 using globals::parkOk;
 using globals::viewUntil;
 
-namespace label
+namespace
 {
 
 /* "page/pages" at the top right of the in-mission list, while it is open and the picks are in pages. A text node of
@@ -28,22 +28,10 @@ constexpr float kLabelAlpha = 0.7f; /* the row names' (0x1835FEB) */
 constexpr uint32_t kLabelLists = 8u;
 
 struct Label { uint8_t* list; uint8_t* node; int logged; };
-static Label labels[kLabelLists];
-static uint32_t labelNext;
+Label labels[kLabelLists];
+uint32_t labelNext;
 
-} // namespace label
-
-namespace globals
-{
-
-int labelOk; /* the label's code matched and its hook is in */
-
-} // namespace globals
-
-namespace label
-{
-
-static int linked(const uint8_t* parent, const uint8_t* node)
+int linked(const uint8_t* parent, const uint8_t* node)
 {
     const uint8_t* child = *reinterpret_cast<uint8_t* const*>(parent + game::kNodeFirstChild);
     for (uint32_t steps = 0; child != nullptr && steps < 256;
@@ -52,7 +40,7 @@ static int linked(const uint8_t* parent, const uint8_t* node)
     return 0;
 }
 
-static Label* findLabel(const uint8_t* list)
+Label* findLabel(const uint8_t* list)
 {
     for (uint32_t i = 0; i < kLabelLists; i++)
         if (labels[i].list == list) return &labels[i];
@@ -62,7 +50,7 @@ static Label* findLabel(const uint8_t* list)
 /* Makes the label again when it is not in the first row's children, which happens after the list is built again (a
  * row's init empties its children). An old node is never freed or reused for another list, since an old list still
  * alive may have it in its children. */
-static uint8_t* labelOf(uint8_t* list)
+uint8_t* labelOf(uint8_t* list)
 {
     uint8_t* row0 = list + game::kHudRow0;
     if (*reinterpret_cast<uint8_t* const*>(row0 + game::kNodeContext) == nullptr) return nullptr;
@@ -98,21 +86,6 @@ static uint8_t* labelOf(uint8_t* list)
     return node;
 }
 
-void setText(uint8_t* node, const char* text)
-{
-    char* now = reinterpret_cast<char*>(node) + game::kTextBuffer;
-    if (strcmp(now, text) == 0) return;
-    lstrcpynA(now, text, game::kTextMax);
-    uint64_t cache = game::get64(node + game::kTextCache);
-    if (cache != 0)
-    {
-        game::textRelease(0, cache);
-        memset(node + game::kTextCache, 0, 8);
-    }
-    game::textChanged(node);
-    game::nodeLayout(node);
-}
-
 /* For testing a call-in across a page change. For some seconds after a change, each HUD row is logged when its type
  * or state changes (state 3: being called in or flashing after). */
 constexpr uint32_t kRowStride = 14176u;
@@ -123,7 +96,7 @@ constexpr uint32_t kRowFlash = 14084u;    /* float seconds */
 constexpr uint32_t kRowCallLeft = 14104u; /* float seconds */
 constexpr uint32_t kHudRows = 16u;
 
-static void logRows(const uint8_t* list)
+void logRows(const uint8_t* list)
 {
     static uint32_t last[kHudRows][2];
     static uint64_t window;
@@ -162,7 +135,7 @@ static void logRows(const uint8_t* list)
  * place (the HUD list's update): a copy of the local list that holds the parked entries instead. The game update
  * (entry::gameTick) then puts them in the list or takes them out. Only while the list's update has someone to show, as the game's
  * own rows are only then (it compares its third argument with a global first, 0x1834A1E: cmp r8d, [rip + ...]). */
-static void parkAsk(uint32_t shown)
+void parkAsk(uint32_t shown)
 {
     static ULONGLONG last;
     static uint8_t copy[game::kLoadoutSize];
@@ -197,7 +170,7 @@ static void parkAsk(uint32_t shown)
  * The rows that show another entry lose both, before and after the list's update, in every list that updates within
  * hand::kFlashLiveMs of the change. More than one list can come by, and the states take some updates to settle. */
 constexpr uint32_t kRowLinger = 14080u; /* float seconds */
-static void settleRows(uint8_t* list)
+void settleRows(uint8_t* list)
 {
     LONG rows = flashRows;
     if (rows == 0 || list == nullptr) return;
@@ -227,6 +200,33 @@ static void settleRows(uint8_t* list)
             memset(row + kRowLinger, 0, 4);
         }
     }
+}
+
+} // namespace
+
+namespace globals
+{
+
+int labelOk; /* the label's code matched and its hook is in */
+
+} // namespace globals
+
+namespace label
+{
+
+void setText(uint8_t* node, const char* text)
+{
+    char* now = reinterpret_cast<char*>(node) + game::kTextBuffer;
+    if (strcmp(now, text) == 0) return;
+    lstrcpynA(now, text, game::kTextMax);
+    uint64_t cache = game::get64(node + game::kTextCache);
+    if (cache != 0)
+    {
+        game::textRelease(0, cache);
+        memset(node + game::kTextCache, 0, 8);
+    }
+    game::textChanged(node);
+    game::nodeLayout(node);
 }
 
 void listUpdateHook(uint8_t* list, float a, uint32_t b, float c)

@@ -22,7 +22,7 @@ using globals::viewUntil;
 using hand::Hand;
 using hand::Moved;
 
-namespace hand
+namespace
 {
 
 /* What the game ties to a list row past the frame it reads it in (research/page-change-findings.md):
@@ -43,6 +43,25 @@ constexpr uint32_t kArmedTwins = 80u;
 constexpr uint32_t kTwinStride = 76u;
 constexpr uint32_t kTwinPlayer = 8u;
 constexpr uint32_t kFlashLiveMs = 300u;  /* how long the HUD lists' updates clear the flash of the rows that changed */
+
+int bringItem = -1; /* an item to put in the list whatever the page, since the game is about to use it */
+
+/* A thrown stratagem names its slot in the list as it was when its code went in. After a page change that slot may
+ * hold another: point it at its type's entry, first putting that entry in the list if it is out (or, when no row is
+ * free or the pages are locked, changing to the page that holds it). */
+uint64_t callActivate(uint64_t unused, uint64_t peer, uint32_t* armed, void* where, uint8_t flag)
+{
+    int was = activatingLocal;
+    activatingLocal = peer == game::localPeer();
+    uint64_t result = original::activate(unused, peer, armed, where, flag);
+    activatingLocal = was;
+    return result;
+}
+
+} // namespace
+
+namespace hand
+{
 
 /* The local player's in-hand record: 1 when a stratagem is in hand. */
 int read(Hand* hand)
@@ -116,13 +135,6 @@ volatile LONG flashRows;
 volatile LONG64 flashUntil; /* GetTickCount64 */
 
 } // namespace globals
-
-namespace hand
-{
-
-static int bringItem = -1; /* an item to put in the list whatever the page, since the game is about to use it */
-
-} // namespace hand
 
 namespace pages
 {
@@ -210,7 +222,7 @@ int switchTo(uint32_t to, const char* why, int force)
         if (k >= firstOf(to) && k < endOf(to)) want[k] = 1;
         else if (!follow) continue;
         else if (static_cast<int>(k) == handItem) want[k] = 2;
-        else if (static_cast<int>(k) == hand::bringItem) want[k] = 3;
+        else if (static_cast<int>(k) == bringItem) want[k] = 3;
         else if (pager.held[k] && found[k] >= 0 &&
                  (callingIn(list + game::kLoadoutSlots + static_cast<uint32_t>(found[k]) * game::kLoadoutSlot, now) ||
                   ms < pager.heldUntil[k]))
@@ -364,7 +376,7 @@ int switchTo(uint32_t to, const char* why, int force)
         if ((i < count ? game::get32(out[i]) : 0) != (i < n ? oldType[i] : 0)) changed |= static_cast<LONG>(1) << i;
     if (changed != 0)
     {
-        InterlockedExchange64(&flashUntil, static_cast<LONG64>(ms + hand::kFlashLiveMs));
+        InterlockedExchange64(&flashUntil, static_cast<LONG64>(ms + kFlashLiveMs));
         InterlockedOr(&flashRows, changed);
     }
     if (inHand)
@@ -647,18 +659,6 @@ int bring(uint32_t k, const char* why)
     int changed = pages::switchTo(pager.page, why, 1);
     bringItem = -1;
     return changed > 0 && pager.shown[k];
-}
-
-/* A thrown stratagem names its slot in the list as it was when its code went in. After a page change that slot may
- * hold another: point it at its type's entry, first putting that entry in the list if it is out (or, when no row is
- * free or the pages are locked, changing to the page that holds it). */
-static uint64_t callActivate(uint64_t unused, uint64_t peer, uint32_t* armed, void* where, uint8_t flag)
-{
-    int was = activatingLocal;
-    activatingLocal = peer == game::localPeer();
-    uint64_t result = original::activate(unused, peer, armed, where, flag);
-    activatingLocal = was;
-    return result;
 }
 
 uint64_t activateHook(uint64_t unused, uint64_t peer, uint32_t* armed, void* where, uint8_t flag)

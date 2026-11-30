@@ -9,7 +9,7 @@ using globals::hfApi;
 using globals::hfMod;
 using globals::pager;
 
-namespace rearm
+namespace
 {
 
 /* HellForge 0.5's "rearms after uses" (a stats option, its docs/modding/stats-mods.md): a ticked stratagem's uses go
@@ -27,7 +27,7 @@ namespace rearm
  * read with get_live when the cooldown starts, since it can change while the game runs. A type HellForge refuses the
  * tick on (Eagles, Eagle Rearm, team cooldowns, mods' stratagems) has no row and counts as not ticked. */
 constexpr uint32_t kRearmSdk = 20u; /* the first SDK whose loader has the table (an older one logs every read of it) */
-static int rearmsAfterUses(uint32_t type)
+int rearmsAfterUses(uint32_t type)
 {
     /* HF_FIELD(StratagemRearm, rearms) spelled out, since SDK 16's hellforge_components.h has no HfStratagemRearm */
     static const HfField rearms = { "StratagemRearm", 25480438u, 0, 4, HF_TYPE_U32, __LINE__ };
@@ -37,7 +37,7 @@ static int rearmsAfterUses(uint32_t type)
 }
 
 /* Each item's row in the list and each parked entry's, or -1. Matched by type in order, as a page change does. */
-static void findEntries(const uint8_t* list, uint32_t n, int* found, int* parkRow)
+void findEntries(const uint8_t* list, uint32_t n, int* found, int* parkRow)
 {
     uint8_t taken[game::kGameListMax] = { 0 };
     for (uint32_t k = 0; k < pages::kMaxItems; k++) found[k] = -1;
@@ -52,6 +52,39 @@ static void findEntries(const uint8_t* list, uint32_t n, int* found, int* parkRo
     }
     parking::findRows(list, n, taken, parkRow);
 }
+
+/* Returns 1 once the entry is done with, 0 while its cooldown runs. A nullptr entry was used up and left the list.
+ * `row` (or -1) and `page` (0 for a parked entry) are for the log. */
+int rearmDone(uint8_t* entry, const uint8_t* fresh, int row, uint32_t page, uint64_t now)
+{
+    uint32_t type = game::get32(fresh), full = game::get32(fresh + game::kEntryUses);
+    if (entry == nullptr)
+    {
+        LOG_ONCE(logs::kRearm, "rearm: type %u was used up and left the list before its cooldown ended: not refilled",
+                 type);
+        return 1;
+    }
+    uint32_t left = game::get32(entry + game::kEntryUses);
+    if (left == 0 && now < game::get64(entry + game::kEntryCooldownEnd)) return 0;
+    char where[48];
+    if (row >= 0) wsprintfA(where, page != 0 ? "in row %d" : "a parked entry in row %d", row + 1);
+    else if (page != 0) wsprintfA(where, "out of the list, on page %u", page);
+    else lstrcpyA(where, "parked, out of the list");
+    if (left != 0)
+    {
+        LOG_ONCE(logs::kRearm, "rearm: type %u (%s) has %u uses again, not from this mod (HellForge refills a row that "
+                 "kept its entry)", type, where, left);
+        return 1;
+    }
+    game::put32(entry + game::kEntryUses, full);
+    LOG_ONCE(logs::kRearm, "rearm: type %u (%s) refilled now that its cooldown has ended: %u uses", type, where, full);
+    return 1;
+}
+
+} // namespace
+
+namespace rearm
+{
 
 /* Runs after the game started a cooldown on the local list's entry `slot`. */
 void markSpent(uint32_t slot)
@@ -83,34 +116,6 @@ void markSpent(uint32_t slot)
              "come back when its cooldown ends, in %d ms, wherever it is then", type, slot + 1, pager.page + 1, full,
              static_cast<int>((static_cast<int64_t>(game::get64(e + game::kEntryCooldownEnd)) -
                                static_cast<int64_t>(game::clockNow())) / 1000));
-}
-
-/* Returns 1 once the entry is done with, 0 while its cooldown runs. A nullptr entry was used up and left the list.
- * `row` (or -1) and `page` (0 for a parked entry) are for the log. */
-static int rearmDone(uint8_t* entry, const uint8_t* fresh, int row, uint32_t page, uint64_t now)
-{
-    uint32_t type = game::get32(fresh), full = game::get32(fresh + game::kEntryUses);
-    if (entry == nullptr)
-    {
-        LOG_ONCE(logs::kRearm, "rearm: type %u was used up and left the list before its cooldown ended: not refilled",
-                 type);
-        return 1;
-    }
-    uint32_t left = game::get32(entry + game::kEntryUses);
-    if (left == 0 && now < game::get64(entry + game::kEntryCooldownEnd)) return 0;
-    char where[48];
-    if (row >= 0) wsprintfA(where, page != 0 ? "in row %d" : "a parked entry in row %d", row + 1);
-    else if (page != 0) wsprintfA(where, "out of the list, on page %u", page);
-    else lstrcpyA(where, "parked, out of the list");
-    if (left != 0)
-    {
-        LOG_ONCE(logs::kRearm, "rearm: type %u (%s) has %u uses again, not from this mod (HellForge refills a row that "
-                 "kept its entry)", type, where, left);
-        return 1;
-    }
-    game::put32(entry + game::kEntryUses, full);
-    LOG_ONCE(logs::kRearm, "rearm: type %u (%s) refilled now that its cooldown has ended: %u uses", type, where, full);
-    return 1;
 }
 
 void tick()

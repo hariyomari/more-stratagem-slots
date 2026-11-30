@@ -13,19 +13,24 @@ using globals::own;
 using globals::role;
 using settings::Settings;
 
-namespace menu
+namespace
 {
 
 /* The menu is the kit's settings page (hmk::page), a screen over the game (add_screen, SDK 17) with a row for every
  * setting in settings::kSchema and Apply. The kit draws it on HellForge's render thread and watches menu_key on the game thread.
  * Apply hands the page's draft to entry::gameTick (take), and entry::gameTick saves it, applies it and shows the result back
  * (publish). */
-static const hmk::page::Spec kPage = {
+const hmk::page::Spec kPage = {
     &settings::kSchema, "more stratagem slots", "More Stratagem Slots settings",
     "your settings file from before 0.4.0 is still in your hellforge mods folder (more-stratagem-slots.ini). its "
     "settings are copied over these each time the game starts, so anything you change here reverts when you restart. "
     "close the game and delete that file to keep your changes."
 };
+
+} // namespace
+
+namespace menu
+{
 
 /* entry::gameTick calls this to refresh what the menu shows and the key that opens it. While joined, the rows of slots and
  * page_lock show the host's. */

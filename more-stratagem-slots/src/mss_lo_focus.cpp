@@ -13,6 +13,34 @@ using globals::extra;
 using globals::foldAnimate;
 using panels::Panel;
 
+namespace
+{
+
+/* Moves *pos towards `to` by the time since its last step, so the whole way takes game::kFoldSeconds at any frame rate. The
+ * first call only starts the clock. */
+void stepTo(float* pos, LONGLONG* tick, float to, int atOnce, LONGLONG now)
+{
+    static LONGLONG perSecond;
+    if (perSecond == 0)
+    {
+        LARGE_INTEGER frequency;
+        QueryPerformanceFrequency(&frequency);
+        perSecond = frequency.QuadPart;
+    }
+    if (*pos == to) { *tick = 0; return; }
+    if (atOnce) *pos = to;
+    else if (*tick != 0)
+    {
+        float step = static_cast<float>(static_cast<double>(now - *tick) / static_cast<double>(perSecond)) /
+                     game::kFoldSeconds;
+        if (to > *pos) *pos = *pos + step < to ? *pos + step : to;
+        else *pos = *pos - step > to ? *pos - step : to;
+    }
+    *tick = *pos == to ? 0 : now;
+}
+
+} // namespace
+
 namespace focus
 {
 
@@ -74,29 +102,6 @@ void clear(Panel* p)
     game::put32(p->panel + game::kPanelPrevFocus, 0xFFFFFFFFu);
 }
 
-/* Moves *pos towards `to` by the time since its last step, so the whole way takes game::kFoldSeconds at any frame rate. The
- * first call only starts the clock. */
-static void stepTo(float* pos, LONGLONG* tick, float to, int atOnce, LONGLONG now)
-{
-    static LONGLONG perSecond;
-    if (perSecond == 0)
-    {
-        LARGE_INTEGER frequency;
-        QueryPerformanceFrequency(&frequency);
-        perSecond = frequency.QuadPart;
-    }
-    if (*pos == to) { *tick = 0; return; }
-    if (atOnce) *pos = to;
-    else if (*tick != 0)
-    {
-        float step = static_cast<float>(static_cast<double>(now - *tick) / static_cast<double>(perSecond)) /
-                     game::kFoldSeconds;
-        if (to > *pos) *pos = *pos + step < to ? *pos + step : to;
-        else *pos = *pos - step > to ? *pos - step : to;
-    }
-    *tick = *pos == to ? 0 : now;
-}
-
 } // namespace focus
 
 namespace strip
@@ -118,8 +123,8 @@ void syncFold(Panel* p)
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     int atOnce = p->pickRow >= 0 || !foldAnimate;
-    focus::stepTo(&p->foldPos, &p->foldTick, foldTo, atOnce, now.QuadPart);
-    focus::stepTo(&p->stripPos, &p->stripTick, stripTo, atOnce, now.QuadPart);
+    stepTo(&p->foldPos, &p->foldTick, foldTo, atOnce, now.QuadPart);
+    stepTo(&p->stripPos, &p->stripTick, stripTo, atOnce, now.QuadPart);
     panels::placeSlots(p, p->pickRow);
 }
 

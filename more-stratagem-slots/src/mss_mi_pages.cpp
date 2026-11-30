@@ -8,6 +8,15 @@ using globals::hfGame;
 using globals::pager;
 using pages::Pager;
 
+namespace
+{
+
+/* A stratagem a player can put in a loadout: a stable id, and the flag the loadout's own refresh shows a type by. The
+ * mission's own (Reinforce, Resupply, Eagle Rearm, objective stratagems) are not. */
+constexpr uint32_t kInfoStable = 4u;
+
+} // namespace
+
 namespace globals
 {
 
@@ -58,10 +67,6 @@ uint32_t endOf(uint32_t page)
     uint32_t end = (page + 1) * pager.perPage;
     return end < pager.items ? end : pager.items;
 }
-
-/* A stratagem a player can put in a loadout: a stable id, and the flag the loadout's own refresh shows a type by. The
- * mission's own (Reinforce, Resupply, Eagle Rearm, objective stratagems) are not. */
-constexpr uint32_t kInfoStable = 4u;
 int selectable(uint32_t type)
 {
     const uint8_t* info = game::stratagemInfo(type);

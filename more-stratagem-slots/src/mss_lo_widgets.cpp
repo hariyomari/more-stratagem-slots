@@ -11,21 +11,21 @@ using globals::extra;
 using globals::hfGame;
 using globals::lateHooks;
 
-namespace panels
+namespace
 {
 
 /* Builds the extra widgets the way LoadoutCard_BuildPanel builds the game's four. A node takes a UI context when it is
  * initialised (node + 248). Extras that did not get the game's four's are not linked. Built lazily, at another time
  * than the screen's build, they might not get it. */
-static void buildExtras(Panel* p, const char* how)
+void buildExtras(panels::Panel* p, const char* how)
 {
     p->stripBuilt = p->stripOk = p->stripFocus = p->stripHover = 0;
     p->extra = extra; /* the count now; recount follows it while the card is up */
-    p->rows = (slotCount(p) - 1) / game::kPerRow;
+    p->rows = (panels::slotCount(p) - 1) / game::kPerRow;
     uint64_t want = game::get64(p->panel + game::kPanelSlots + game::kNodeContext);
     for (uint32_t k = 0; k < game::kMaxExtra; k++)
     {
-        uint8_t* w = extraWidget(p, k);
+        uint8_t* w = panels::extraWidget(p, k);
         game::widgetInit(w, 0, 0);
         uint64_t got = game::get64(w + game::kNodeContext);
         if (got != want)
@@ -39,7 +39,7 @@ static void buildExtras(Panel* p, const char* how)
     }
     for (uint32_t k = 0; k < game::kMaxExtra; k++)
     {
-        uint8_t* w = extraWidget(p, k); /* placed by placeSlots */
+        uint8_t* w = panels::extraWidget(p, k); /* placed by placeSlots */
         game::nodeSetPivot(w, 0);
         game::nodeSetAnchor(w, 0);
         game::nodeAddChild(p->panel, w, 0);
@@ -57,6 +57,30 @@ static void buildExtras(Panel* p, const char* how)
     p->foldTick = 0;
 }
 
+/* The game's four and the booster box move up by the rows shown under them. The UI's y grows upwards, from the
+ * panel's bottom. The strip has the place at the bottom, and hidden rows go far to the right.
+ * While the fold moves (strip::foldOpen), a row under the game's four is at its place once they have passed half of it,
+ * fading in until they have passed all of it. Nothing cuts a row off, so it cannot slide out from behind the strip.
+ * The fade is the alpha of the widget's box, which SlotWidget_ApplyState sets too (1.0, or 0.5 for a locked slot) at
+ * each change of the slot's state; it is set here again at each step.
+ * pickRow >= 0 means the stratagem picker is open on a slot of that row. The card then shows that row alone, at the
+ * game's row's usual place (the rest of the panel is behind the card's header). */
+constexpr float kHideX = 4000.0f;
+
+/* Would the refresh show this type? (its own filter: a known type with the flag, not 77 or 90 in the special mode) */
+int isShown(uint32_t type)
+{
+    const uint8_t* info = game::stratagemInfo(type);
+    if (info == nullptr || (info[game::kInfoFlags] & 2) == 0) return 0;
+    if ((type == 77 || type == 90) && game::specialMode()) return 0;
+    return 1;
+}
+
+} // namespace
+
+namespace panels
+{
+
 /* The panel taller by the rows it shows under the game's four, and by the strip (the card's frame follows the panel's
  * height when the card updates; the equipment row is anchored to the panel's top, so it moves up with it). The game
  * sets the height in loadout::buildPanelHook and in every refresh that runs, so this follows both. */
@@ -71,16 +95,6 @@ void fit(Panel* p)
     memcpy(&height, panel + game::kNodeSizeY, 4);
     if (height != want) game::nodeSetSize(panel, game::vec2(width, want));
 }
-
-/* The game's four and the booster box move up by the rows shown under them. The UI's y grows upwards, from the
- * panel's bottom. The strip has the place at the bottom, and hidden rows go far to the right.
- * While the fold moves (strip::foldOpen), a row under the game's four is at its place once they have passed half of it,
- * fading in until they have passed all of it. Nothing cuts a row off, so it cannot slide out from behind the strip.
- * The fade is the alpha of the widget's box, which SlotWidget_ApplyState sets too (1.0, or 0.5 for a locked slot) at
- * each change of the slot's state; it is set here again at each step.
- * pickRow >= 0 means the stratagem picker is open on a slot of that row. The card then shows that row alone, at the
- * game's row's usual place (the rest of the panel is behind the card's header). */
-constexpr float kHideX = 4000.0f;
 void placeSlots(Panel* p, int pickRow)
 {
     p->pickRow = pickRow;
@@ -217,15 +231,6 @@ const uint8_t* stratagemInfo(uint32_t type)
 
 namespace panels
 {
-
-/* Would the refresh show this type? (its own filter: a known type with the flag, not 77 or 90 in the special mode) */
-static int isShown(uint32_t type)
-{
-    const uint8_t* info = game::stratagemInfo(type);
-    if (info == nullptr || (info[game::kInfoFlags] & 2) == 0) return 0;
-    if ((type == 77 || type == 90) && game::specialMode()) return 0;
-    return 1;
-}
 
 /* The record's shown entries after the first four, the way the refresh counts them: each one's index into the record,
  * at most `limit`. */

@@ -14,6 +14,19 @@ using globals::slots;
 using globals::started;
 using panels::Panel;
 
+namespace
+{
+
+/* The page exports answer only while entry::gameTick works the pages. */
+int pagesLive()
+{
+    if (!started || !pager.active || !pager.checked || !inMission || pager.pages == 0) return 0;
+    const uint8_t* list = pages::localList();
+    return list != nullptr && pages::missionList(list);
+}
+
+} // namespace
+
 namespace globals
 {
 
@@ -23,19 +36,6 @@ volatile LONG pageRequest = -1; /* the page mss_set_page asked for, taken by ent
 int started;                    /* hellforge_mod_init succeeded, so the exports answer */
 
 } // namespace globals
-
-namespace exports
-{
-
-/* The page exports answer only while entry::gameTick works the pages. */
-static int pagesLive()
-{
-    if (!started || !pager.active || !pager.checked || !inMission || pager.pages == 0) return 0;
-    const uint8_t* list = pages::localList();
-    return list != nullptr && pages::missionList(list);
-}
-
-} // namespace exports
 
 extern "C" HF_MOD_EXPORT uint32_t mss_version(void) { return started ? MSS_VERSION : 0; }
 
@@ -56,13 +56,13 @@ extern "C" HF_MOD_EXPORT uint32_t mss_get_slots(const void* card, uint32_t* type
     return panels::slotCount(p);
 }
 
-extern "C" HF_MOD_EXPORT uint32_t mss_page(void) { return exports::pagesLive() ? pager.page : 0; }
+extern "C" HF_MOD_EXPORT uint32_t mss_page(void) { return pagesLive() ? pager.page : 0; }
 
-extern "C" HF_MOD_EXPORT uint32_t mss_page_count(void) { return exports::pagesLive() ? pager.pages : 0; }
+extern "C" HF_MOD_EXPORT uint32_t mss_page_count(void) { return pagesLive() ? pager.pages : 0; }
 
 extern "C" HF_MOD_EXPORT uint32_t mss_picks(MssPick* picks, uint32_t capacity)
 {
-    if (!exports::pagesLive() || (picks == nullptr && capacity != 0)) return 0;
+    if (!pagesLive() || (picks == nullptr && capacity != 0)) return 0;
     uint32_t items = pager.items < pages::kMaxItems ? pager.items : pages::kMaxItems;
     for (uint32_t k = 0; k < items && k < capacity; k++)
     {
@@ -76,7 +76,7 @@ extern "C" HF_MOD_EXPORT uint32_t mss_picks(MssPick* picks, uint32_t capacity)
 
 extern "C" HF_MOD_EXPORT int mss_set_page(uint32_t page)
 {
-    if (!exports::pagesLive() || page >= pager.pages) return 0;
+    if (!pagesLive() || page >= pager.pages) return 0;
     InterlockedExchange(&pageRequest, static_cast<LONG>(page));
     return 1;
 }

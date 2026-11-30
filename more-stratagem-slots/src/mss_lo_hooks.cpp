@@ -22,10 +22,167 @@ using globals::scratch;
 using globals::slots;
 using panels::Panel;
 
-namespace loadout
+namespace
 {
 
-static int inBroadcast; /* inside commitAgain's commit */
+int inBroadcast; /* inside commitAgain's commit */
+
+/* Called after a refresh that ran. */
+void checkCount(uint8_t* panel, const uint8_t* loadout)
+{
+    if (game::commitBroadcast == nullptr || loadout == nullptr || inBroadcast) return;
+    Panel* p = panels::find(panel);
+    if (p == nullptr || (!p->built && p->buildExtra != 0)) return; /* not seen built, or its extras failed */
+    uint8_t* card = panel - game::kCardPanel;
+    if (game::get64(card + game::kCardRecord) != static_cast<uint64_t>(reinterpret_cast<uintptr_t>(loadout)))
+        return; /* not the record the commit writes */
+    if (remote::recordPeer(loadout) == 0)
+    {
+        LOG_ONCE(logs::kTrim, "panel %p: its record %p names no player; a lower count is not cut down here",
+                 static_cast<void*>(panel), static_cast<const void*>(loadout));
+        return;
+    }
+    if (!loadout::localRecord(loadout)) return; /* another player's card */
+    uint32_t limit = p->built ? p->extra : 0, index[game::kMaxExtra];
+    uint32_t found = panels::extraEntries(loadout, index, nullptr, game::kMaxExtra);
+    if (found <= limit) return;
+    LOG_ONCE(logs::kTrim, "panel %p: its record %p holds %u picks after the first four, the card has %u slots for them: "
+             "committed again", static_cast<void*>(panel), static_cast<const void*>(loadout), found, limit);
+    commitCard = card;
+}
+
+/* Runs from the card's hover, so inside the card's update, where the picker's own commit runs too. */
+void commitAgain(uint8_t* panel)
+{
+    uint8_t* card = panel - game::kCardPanel;
+    if (commitCard != card) return;
+    commitCard = nullptr;
+    inBroadcast = 1;
+    game::commitBroadcast(card, -1);
+    inBroadcast = 0;
+    LOG_ONCE(logs::kTrim, "panel %p: committed again for the count (%u slots)", static_cast<void*>(panel), slots);
+}
+
+/* Appends an entry for each type through the game's own commit, which gives it its uses (base + ship upgrades). Stops
+ * at `slots` entries in all. */
+uint32_t appendTypes(uint8_t* loadout, uint32_t count, const uint32_t* types, uint32_t n, uint32_t slots)
+{
+    for (uint32_t first = 0; first < n && count < slots; first += game::kGameSlots)
+    {
+        int any = 0;
+        for (uint32_t i = 0; i < game::kGameSlots; i++)
+        {
+            uint32_t type = first + i < n ? types[first + i] : 0;
+            game::put32(fakePanel + game::kCommitTypes + i * game::kWidgetSize, type);
+            any |= type != 0;
+        }
+        if (!any) continue;
+        memcpy(scratch, loadout, game::kLoadoutSize);
+        original::commit(fakePanel, scratch);
+        uint32_t made = game::get32(scratch + game::kLoadoutCount);
+        for (uint32_t i = 0; i < made && i < game::kGameSlots && count < slots; i++, count++)
+            memcpy(loadout + game::kLoadoutSlots + count * game::kLoadoutSlot, scratch + game::kLoadoutSlots + i * game::kLoadoutSlot,
+                   game::kLoadoutSlot);
+    }
+    return count;
+}
+
+/* Up and down stay in the same column. Left and right leave the card at a row's ends, as they do from the game's row.
+ * The strip is under the last slot of every column, and up from it goes back into the column the focus came down.
+ * kNavPass leaves the move to the game. */
+constexpr uint32_t kNavPass = 0xFFu;
+uint64_t rowNav(Panel* p, int32_t dir)
+{
+    uint8_t* panel = p->panel;
+    int folded = strip::isFolded(p);
+    if (p->stripFocus)
+    {
+        if (dir == game::kNavDown) return 0; /* nothing under it */
+        if (dir == game::kNavToEquipment)
+        {
+            uint32_t col = p->stripColumn;
+            game::playSound(0, game::kSoundMove);
+            uint32_t last = panels::slotCount(p) - 1;
+            if (!folded) /* the column's last slot that can take the focus */
+                for (uint32_t slot = last - (last - col) % game::kPerRow; slot >= game::kGameSlots; slot -= game::kPerRow)
+                    if (!focus::isLocked(panels::extraWidget(p, slot - game::kGameSlots)))
+                    {
+                        focus::setExtra(p, static_cast<int>(slot - game::kGameSlots));
+                        return game::kNavMoved;
+                    }
+            focus::clear(p);
+            original::setFocus(panel, col);
+            return game::kNavMoved;
+        }
+        if (dir == game::kNavLeft || dir == game::kNavRight)
+        {
+            game::playSound(0, game::kSoundMove);
+            focus::clear(p);
+            original::setFocus(panel, 0xFFFFFFFFu);
+            return dir == game::kNavRight ? game::kNavLeaveRight : game::kNavLeaveLeft;
+        }
+        return kNavPass;
+    }
+    if (p->focus < 0)
+    {
+        uint32_t focus = game::get32(panel + game::kPanelFocus);
+        if (dir != game::kNavDown || focus >= game::kGameSlots) return kNavPass;
+        uint32_t k = focus + game::kPerRow - game::kGameSlots; /* the slot under it */
+        if (!folded && k < p->extra && !focus::isLocked(panels::extraWidget(p, k)))
+        {
+            game::playSound(0, game::kSoundMove);
+            focus::setExtra(p, static_cast<int>(k));
+            return game::kNavMoved;
+        }
+        if (!p->stripOk) return kNavPass;
+        game::playSound(0, game::kSoundMove);
+        p->stripColumn = focus;
+        focus::setStrip(p);
+        return game::kNavMoved;
+    }
+    uint32_t slot = game::kGameSlots + static_cast<uint32_t>(p->focus), col = slot % game::kPerRow;
+    if (dir == game::kNavDown || dir == game::kNavToEquipment)
+    {
+        int up = dir == game::kNavToEquipment;
+        if (!up && slot + game::kPerRow >= panels::slotCount(p)) /* the column's last slot */
+        {
+            if (!p->stripOk) return 0;
+            game::playSound(0, game::kSoundMove);
+            p->stripColumn = col;
+            focus::setStrip(p);
+            return game::kNavMoved;
+        }
+        game::playSound(0, game::kSoundMove);
+        if (up && slot < 2 * game::kPerRow) /* from the row under the game's four, up into them */
+        {
+            focus::clear(p);
+            original::setFocus(panel, col);
+        }
+        else
+            focus::setExtra(p, static_cast<int>(up ? slot - game::kPerRow : slot + game::kPerRow) - static_cast<int>(game::kGameSlots));
+        return game::kNavMoved;
+    }
+    if (dir == game::kNavLeft || dir == game::kNavRight)
+    {
+        int right = dir == game::kNavRight;
+        int edge = right ? (col + 1 == game::kPerRow || slot + 1 >= panels::slotCount(p)) : col == 0;
+        game::playSound(0, game::kSoundMove);
+        if (!edge)
+        {
+            focus::setExtra(p, p->focus + (right ? 1 : -1));
+            return game::kNavMoved;
+        }
+        focus::clear(p);
+        original::setFocus(panel, 0xFFFFFFFFu);
+        return right ? game::kNavLeaveRight : game::kNavLeaveLeft;
+    }
+    return kNavPass;
+}
+
+} // namespace
+
+namespace loadout
+{
 
 uint32_t buildPanelHook(uint8_t* panel)
 {
@@ -59,42 +216,6 @@ int localRecord(const uint8_t* loadout)
     return peer != 0 && peer == local;
 }
 
-/* Called after a refresh that ran. */
-static void checkCount(uint8_t* panel, const uint8_t* loadout)
-{
-    if (game::commitBroadcast == nullptr || loadout == nullptr || inBroadcast) return;
-    Panel* p = panels::find(panel);
-    if (p == nullptr || (!p->built && p->buildExtra != 0)) return; /* not seen built, or its extras failed */
-    uint8_t* card = panel - game::kCardPanel;
-    if (game::get64(card + game::kCardRecord) != static_cast<uint64_t>(reinterpret_cast<uintptr_t>(loadout)))
-        return; /* not the record the commit writes */
-    if (remote::recordPeer(loadout) == 0)
-    {
-        LOG_ONCE(logs::kTrim, "panel %p: its record %p names no player; a lower count is not cut down here",
-                 static_cast<void*>(panel), static_cast<const void*>(loadout));
-        return;
-    }
-    if (!localRecord(loadout)) return; /* another player's card */
-    uint32_t limit = p->built ? p->extra : 0, index[game::kMaxExtra];
-    uint32_t found = panels::extraEntries(loadout, index, nullptr, game::kMaxExtra);
-    if (found <= limit) return;
-    LOG_ONCE(logs::kTrim, "panel %p: its record %p holds %u picks after the first four, the card has %u slots for them: "
-             "committed again", static_cast<void*>(panel), static_cast<const void*>(loadout), found, limit);
-    commitCard = card;
-}
-
-/* Runs from the card's hover, so inside the card's update, where the picker's own commit runs too. */
-static void commitAgain(uint8_t* panel)
-{
-    uint8_t* card = panel - game::kCardPanel;
-    if (commitCard != card) return;
-    commitCard = nullptr;
-    inBroadcast = 1;
-    game::commitBroadcast(card, -1);
-    inBroadcast = 0;
-    LOG_ONCE(logs::kTrim, "panel %p: committed again for the count (%u slots)", static_cast<void*>(panel), slots);
-}
-
 void refreshHook(uint8_t* panel, uint8_t* loadout, uint8_t expanded, uint8_t force)
 {
     /* The refresh returns early when nothing changed. The extras are up to date then too, once they exist. */
@@ -124,30 +245,6 @@ void refreshHook(uint8_t* panel, uint8_t* loadout, uint8_t expanded, uint8_t for
         remote::fillExtras(p, loadout);
     }
     checkCount(panel, loadout);
-}
-
-/* Appends an entry for each type through the game's own commit, which gives it its uses (base + ship upgrades). Stops
- * at `slots` entries in all. */
-static uint32_t appendTypes(uint8_t* loadout, uint32_t count, const uint32_t* types, uint32_t n, uint32_t slots)
-{
-    for (uint32_t first = 0; first < n && count < slots; first += game::kGameSlots)
-    {
-        int any = 0;
-        for (uint32_t i = 0; i < game::kGameSlots; i++)
-        {
-            uint32_t type = first + i < n ? types[first + i] : 0;
-            game::put32(fakePanel + game::kCommitTypes + i * game::kWidgetSize, type);
-            any |= type != 0;
-        }
-        if (!any) continue;
-        memcpy(scratch, loadout, game::kLoadoutSize);
-        original::commit(fakePanel, scratch);
-        uint32_t made = game::get32(scratch + game::kLoadoutCount);
-        for (uint32_t i = 0; i < made && i < game::kGameSlots && count < slots; i++, count++)
-            memcpy(loadout + game::kLoadoutSlots + count * game::kLoadoutSlot, scratch + game::kLoadoutSlots + i * game::kLoadoutSlot,
-                   game::kLoadoutSlot);
-    }
-    return count;
 }
 
 void* commitHook(uint8_t* panel, uint8_t* loadout)
@@ -276,98 +373,6 @@ uint64_t hoverHook(uint8_t* panel, uint64_t unused, uint8_t cursorOff)
     if (p->ctlShown) control::update(p, cursor, cursorOff);
     strip::syncFold(p); /* after the tests, which set a slot's state and with it its alpha */
     return result;
-}
-
-/* Up and down stay in the same column. Left and right leave the card at a row's ends, as they do from the game's row.
- * The strip is under the last slot of every column, and up from it goes back into the column the focus came down.
- * kNavPass leaves the move to the game. */
-constexpr uint32_t kNavPass = 0xFFu;
-static uint64_t rowNav(Panel* p, int32_t dir)
-{
-    uint8_t* panel = p->panel;
-    int folded = strip::isFolded(p);
-    if (p->stripFocus)
-    {
-        if (dir == game::kNavDown) return 0; /* nothing under it */
-        if (dir == game::kNavToEquipment)
-        {
-            uint32_t col = p->stripColumn;
-            game::playSound(0, game::kSoundMove);
-            uint32_t last = panels::slotCount(p) - 1;
-            if (!folded) /* the column's last slot that can take the focus */
-                for (uint32_t slot = last - (last - col) % game::kPerRow; slot >= game::kGameSlots; slot -= game::kPerRow)
-                    if (!focus::isLocked(panels::extraWidget(p, slot - game::kGameSlots)))
-                    {
-                        focus::setExtra(p, static_cast<int>(slot - game::kGameSlots));
-                        return game::kNavMoved;
-                    }
-            focus::clear(p);
-            original::setFocus(panel, col);
-            return game::kNavMoved;
-        }
-        if (dir == game::kNavLeft || dir == game::kNavRight)
-        {
-            game::playSound(0, game::kSoundMove);
-            focus::clear(p);
-            original::setFocus(panel, 0xFFFFFFFFu);
-            return dir == game::kNavRight ? game::kNavLeaveRight : game::kNavLeaveLeft;
-        }
-        return kNavPass;
-    }
-    if (p->focus < 0)
-    {
-        uint32_t focus = game::get32(panel + game::kPanelFocus);
-        if (dir != game::kNavDown || focus >= game::kGameSlots) return kNavPass;
-        uint32_t k = focus + game::kPerRow - game::kGameSlots; /* the slot under it */
-        if (!folded && k < p->extra && !focus::isLocked(panels::extraWidget(p, k)))
-        {
-            game::playSound(0, game::kSoundMove);
-            focus::setExtra(p, static_cast<int>(k));
-            return game::kNavMoved;
-        }
-        if (!p->stripOk) return kNavPass;
-        game::playSound(0, game::kSoundMove);
-        p->stripColumn = focus;
-        focus::setStrip(p);
-        return game::kNavMoved;
-    }
-    uint32_t slot = game::kGameSlots + static_cast<uint32_t>(p->focus), col = slot % game::kPerRow;
-    if (dir == game::kNavDown || dir == game::kNavToEquipment)
-    {
-        int up = dir == game::kNavToEquipment;
-        if (!up && slot + game::kPerRow >= panels::slotCount(p)) /* the column's last slot */
-        {
-            if (!p->stripOk) return 0;
-            game::playSound(0, game::kSoundMove);
-            p->stripColumn = col;
-            focus::setStrip(p);
-            return game::kNavMoved;
-        }
-        game::playSound(0, game::kSoundMove);
-        if (up && slot < 2 * game::kPerRow) /* from the row under the game's four, up into them */
-        {
-            focus::clear(p);
-            original::setFocus(panel, col);
-        }
-        else
-            focus::setExtra(p, static_cast<int>(up ? slot - game::kPerRow : slot + game::kPerRow) - static_cast<int>(game::kGameSlots));
-        return game::kNavMoved;
-    }
-    if (dir == game::kNavLeft || dir == game::kNavRight)
-    {
-        int right = dir == game::kNavRight;
-        int edge = right ? (col + 1 == game::kPerRow || slot + 1 >= panels::slotCount(p)) : col == 0;
-        game::playSound(0, game::kSoundMove);
-        if (!edge)
-        {
-            focus::setExtra(p, p->focus + (right ? 1 : -1));
-            return game::kNavMoved;
-        }
-        focus::clear(p);
-        original::setFocus(panel, 0xFFFFFFFFu);
-        return right ? game::kNavLeaveRight : game::kNavLeaveLeft;
-    }
-    return kNavPass;
 }
 
 /* Clicks on an extra slot and on the strip, the select button on the strip, and the controller's moves (rowNav). The

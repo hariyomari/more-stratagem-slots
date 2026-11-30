@@ -13,7 +13,7 @@ using globals::hostSlots;
 using globals::own;
 using globals::role;
 
-namespace host
+namespace
 {
 
 /* In co-op the host's slots and page_lock are everyone's. The host puts its own in a row of the mod's shared table
@@ -24,7 +24,7 @@ constexpr uint32_t kHostMagic = 0x3148534Du;        /* "MSH1" */
 constexpr uint32_t kShareRetryMs = 5000u;
 struct HostRow { uint32_t magic, slots, page_lock; };
 
-} // namespace host
+} // namespace
 
 namespace globals
 {

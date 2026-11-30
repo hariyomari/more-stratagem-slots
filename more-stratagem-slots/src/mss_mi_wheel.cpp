@@ -23,44 +23,17 @@ using globals::wheelSteps;
 using globals::wheelThread;
 using globals::wheelUntil;
 
-namespace globals
+namespace
 {
 
-/* GetAsyncKeyState has no wheel, and the mod has no way into the game's own input on its update, so a low-level mouse
- * hook on a thread of the mod's own sees the wheel. While the list is open with pages and the game has focus, each
- * notch counts a step for the game update to take, and the wheel message goes no further (a game reading raw input
- * may still see it). "Open" expires by itself (globals::wheelUntil, renewed by every game update that sees the list open
- * and, with the label's hook, drawn), so the wheel is never kept from anything else if the game stops updating or the
- * list goes away without closing. */
+HHOOK mouseHook;
 
-volatile LONG64 wheelUntil; /* GetTickCount64 */
-volatile LONG wheelSteps;   /* + next, - previous */
-
-} // namespace globals
-
-namespace wheel
-{
-
-static HHOOK mouseHook;
-
-} // namespace wheel
-
-namespace globals
-{
-
-HANDLE wheelThread;
-
-} // namespace globals
-
-namespace wheel
-{
-
-static DWORD wheelThreadId;
+DWORD wheelThreadId;
 
 /* While the count control is being typed into, every key goes to it and not to the game. A key let go whose press the
  * hook took is taken too, so the game never sees half a key. */
-static HHOOK keyboardHook;
-static LRESULT CALLBACK keyboardProc(int code, WPARAM message, LPARAM data)
+HHOOK keyboardHook;
+LRESULT CALLBACK keyboardProc(int code, WPARAM message, LPARAM data)
 {
     static uint8_t taken[256];
     if (code == HC_ACTION)
@@ -88,7 +61,7 @@ static LRESULT CALLBACK keyboardProc(int code, WPARAM message, LPARAM data)
     return CallNextHookEx(nullptr, code, message, data);
 }
 
-static LRESULT CALLBACK mouseProc(int code, WPARAM message, LPARAM data)
+LRESULT CALLBACK mouseProc(int code, WPARAM message, LPARAM data)
 {
     static int rest; /* a high-resolution wheel's part of a notch */
     static int ctlRest;
@@ -118,7 +91,7 @@ static LRESULT CALLBACK mouseProc(int code, WPARAM message, LPARAM data)
     return CallNextHookEx(nullptr, code, message, data);
 }
 
-static DWORD WINAPI threadProc(void* unused)
+DWORD WINAPI threadProc(void* unused)
 {
     (void)unused;
     HMODULE module = nullptr;
@@ -144,6 +117,33 @@ static DWORD WINAPI threadProc(void* unused)
     keyboardOk = 0;
     return 0;
 }
+
+} // namespace
+
+namespace globals
+{
+
+/* GetAsyncKeyState has no wheel, and the mod has no way into the game's own input on its update, so a low-level mouse
+ * hook on a thread of the mod's own sees the wheel. While the list is open with pages and the game has focus, each
+ * notch counts a step for the game update to take, and the wheel message goes no further (a game reading raw input
+ * may still see it). "Open" expires by itself (globals::wheelUntil, renewed by every game update that sees the list open
+ * and, with the label's hook, drawn), so the wheel is never kept from anything else if the game stops updating or the
+ * list goes away without closing. */
+
+volatile LONG64 wheelUntil; /* GetTickCount64 */
+volatile LONG wheelSteps;   /* + next, - previous */
+
+} // namespace globals
+
+namespace globals
+{
+
+HANDLE wheelThread;
+
+} // namespace globals
+
+namespace wheel
+{
 
 void start()
 {

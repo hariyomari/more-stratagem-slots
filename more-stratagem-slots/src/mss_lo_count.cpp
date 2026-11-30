@@ -21,44 +21,13 @@ using globals::typedLock;
 using globals::typedTail;
 using panels::Panel;
 
-namespace globals
+namespace
 {
 
-/* A bar under the strip on the local player's card with "-", the count and "+". A click on - or +, the mouse wheel
- * over the bar, or a number typed after a click on the count changes the player's own slots as the settings menu does
- * (saved, then in force), and every card follows at once (recount). Grey during a mission and at 4 or 20, not there
- * while joined. Mouse only, with the keyboard for typing. Made like the strip, from nodes of the game's own. */
-
-volatile LONG64 ctlWheelUntil; /* GetTickCount64: the mouse hook takes the wheel for the bar until then */
-volatile LONG ctlWheelSteps;   /* + up, - down */
-volatile LONG ctlEditing; /* the count is being typed, so the keyboard hook takes every key */
-volatile LONG64 ctlEditSeen; /* GetTickCount64 of the last update that saw it (the hook lets go 250 ms on) */
-
-} // namespace globals
-
-namespace control
-{
-
-static char ctlTyped[4]; /* the digits typed so far */
-
-} // namespace control
-
-namespace globals
-{
-
-volatile LONG ctlClicked; /* the mouse hook saw a left click (a click elsewhere ends the typing) */
-int keyboardOk;           /* the keyboard hook is in (typing needs it) */
-/* Keys the keyboard hook took while typing. The hook's thread writes the ring, the game thread reads it. */
-SRWLOCK typedLock = SRWLOCK_INIT;
-uint32_t typedKeys[16], typedHead, typedTail;
-
-} // namespace globals
-
-namespace control
-{
+char ctlTyped[4]; /* the digits typed so far */
 
 /* look: 0 plain, 1 hovered, 2 being typed into (yellow), 3 off (grey). */
-static void drawPart(Panel* p, int part, int look)
+void drawPart(Panel* p, int part, int look)
 {
     if (look == p->ctlLooks[part]) return;
     p->ctlLooks[part] = look;
@@ -81,22 +50,8 @@ static void drawPart(Panel* p, int part, int look)
     }
 }
 
-void draw(Panel* p)
-{
-    if (!p->ctlOk) return;
-    char text[8];
-    if (ctlEditing) wsprintfA(text, "%s_", ctlTyped);
-    else wsprintfA(text, "%u", slots);
-    label::setText(p->ctl + CTL_PART(game::kCtlCountPart) + game::kCtlPartText, text); /* only when it changed */
-    int locked = settings::countLocked();
-    int minusOn = !locked && slots > game::kGameSlots, plusOn = !locked && slots < game::kMaxSlots;
-    drawPart(p, game::kCtlMinusPart, !minusOn ? 3 : p->ctlHover == game::kCtlMinusPart ? 1 : 0);
-    drawPart(p, game::kCtlPlusPart, !plusOn ? 3 : p->ctlHover == game::kCtlPlusPart ? 1 : 0);
-    drawPart(p, game::kCtlCountPart, locked ? 3 : ctlEditing ? 2 : p->ctlHover == game::kCtlCountPart ? 1 : 0);
-}
-
 /* One part of the bar. 0 when one of its nodes got another UI context than `want`. */
-static int buildPart(uint8_t* bar, int part, float x, float width, uint64_t want)
+int buildPart(uint8_t* bar, int part, float x, float width, uint64_t want)
 {
     uint8_t *box = bar + CTL_PART(part), *fill = box + game::kCtlPartFill, *text = box + game::kCtlPartText,
             *frame = box + game::kCtlPartFrame;
@@ -135,6 +90,76 @@ static int buildPart(uint8_t* bar, int part, float x, float width, uint64_t want
     game::nodeAddChild(box, text, 0);
     game::nodeAddChild(bar, box, 0);
     return 1;
+}
+
+void editKeys()
+{
+    for (;;)
+    {
+        uint32_t key = 0;
+        AcquireSRWLockExclusive(&typedLock);
+        int any = typedTail != typedHead;
+        if (any) key = typedKeys[typedTail++ % 16];
+        ReleaseSRWLockExclusive(&typedLock);
+        if (!any) break;
+        if (!ctlEditing) continue;
+        int digit = key >= '0' && key <= '9' ? static_cast<int>(key - '0') : key >= VK_NUMPAD0 && key <= VK_NUMPAD9 ?
+                    static_cast<int>(key - VK_NUMPAD0) : -1;
+        size_t len = strlen(ctlTyped);
+        if (digit >= 0 && len < 2)
+        {
+            ctlTyped[len] = static_cast<char>('0' + digit);
+            ctlTyped[len + 1] = 0;
+        }
+        else if (key == VK_BACK && len > 0) ctlTyped[len - 1] = 0;
+        else if (key == VK_RETURN) control::editEnd(1);
+        else if (key == VK_ESCAPE) control::editEnd(0);
+    }
+}
+
+} // namespace
+
+namespace globals
+{
+
+/* A bar under the strip on the local player's card with "-", the count and "+". A click on - or +, the mouse wheel
+ * over the bar, or a number typed after a click on the count changes the player's own slots as the settings menu does
+ * (saved, then in force), and every card follows at once (recount). Grey during a mission and at 4 or 20, not there
+ * while joined. Mouse only, with the keyboard for typing. Made like the strip, from nodes of the game's own. */
+
+volatile LONG64 ctlWheelUntil; /* GetTickCount64: the mouse hook takes the wheel for the bar until then */
+volatile LONG ctlWheelSteps;   /* + up, - down */
+volatile LONG ctlEditing; /* the count is being typed, so the keyboard hook takes every key */
+volatile LONG64 ctlEditSeen; /* GetTickCount64 of the last update that saw it (the hook lets go 250 ms on) */
+
+} // namespace globals
+
+namespace globals
+{
+
+volatile LONG ctlClicked; /* the mouse hook saw a left click (a click elsewhere ends the typing) */
+int keyboardOk;           /* the keyboard hook is in (typing needs it) */
+/* Keys the keyboard hook took while typing. The hook's thread writes the ring, the game thread reads it. */
+SRWLOCK typedLock = SRWLOCK_INIT;
+uint32_t typedKeys[16], typedHead, typedTail;
+
+} // namespace globals
+
+namespace control
+{
+
+void draw(Panel* p)
+{
+    if (!p->ctlOk) return;
+    char text[8];
+    if (ctlEditing) wsprintfA(text, "%s_", ctlTyped);
+    else wsprintfA(text, "%u", slots);
+    label::setText(p->ctl + CTL_PART(game::kCtlCountPart) + game::kCtlPartText, text); /* only when it changed */
+    int locked = settings::countLocked();
+    int minusOn = !locked && slots > game::kGameSlots, plusOn = !locked && slots < game::kMaxSlots;
+    drawPart(p, game::kCtlMinusPart, !minusOn ? 3 : p->ctlHover == game::kCtlMinusPart ? 1 : 0);
+    drawPart(p, game::kCtlPlusPart, !plusOn ? 3 : p->ctlHover == game::kCtlPlusPart ? 1 : 0);
+    drawPart(p, game::kCtlCountPart, locked ? 3 : ctlEditing ? 2 : p->ctlHover == game::kCtlCountPart ? 1 : 0);
 }
 
 void build(Panel* p, uint64_t want, const char* how)
@@ -181,31 +206,6 @@ void editEnd(int keep)
         game::playSound(0, game::kSoundPicked); /* a number put in: the stratagem picker's sound for a pick */
     }
     ctlTyped[0] = 0;
-}
-
-static void editKeys()
-{
-    for (;;)
-    {
-        uint32_t key = 0;
-        AcquireSRWLockExclusive(&typedLock);
-        int any = typedTail != typedHead;
-        if (any) key = typedKeys[typedTail++ % 16];
-        ReleaseSRWLockExclusive(&typedLock);
-        if (!any) break;
-        if (!ctlEditing) continue;
-        int digit = key >= '0' && key <= '9' ? static_cast<int>(key - '0') : key >= VK_NUMPAD0 && key <= VK_NUMPAD9 ?
-                    static_cast<int>(key - VK_NUMPAD0) : -1;
-        size_t len = strlen(ctlTyped);
-        if (digit >= 0 && len < 2)
-        {
-            ctlTyped[len] = static_cast<char>('0' + digit);
-            ctlTyped[len + 1] = 0;
-        }
-        else if (key == VK_BACK && len > 0) ctlTyped[len - 1] = 0;
-        else if (key == VK_RETURN) editEnd(1);
-        else if (key == VK_ESCAPE) editEnd(0);
-    }
 }
 
 /* Runs every frame, from the local card's hover. */

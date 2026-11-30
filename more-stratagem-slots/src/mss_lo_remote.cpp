@@ -11,7 +11,7 @@ using globals::hfApi;
 using globals::hfMod;
 using panels::Panel;
 
-namespace remote
+namespace
 {
 
 /* The game sends a player's loadout to the others with its first 4 stratagems only, so another player's card would
@@ -25,11 +25,19 @@ constexpr uint32_t kRemoteResendMs = 2000u;
 constexpr uint32_t kRemoteSeenMs = 3000u; /* keep sending this long after another player's card was shown */
 struct RemoteMessage { uint32_t magic, count, types[game::kMaxExtra]; };
 struct Remote { uint64_t peer; uint32_t count, types[game::kMaxExtra]; };
-static Remote remotes[kRemoteMax];
-static uint32_t remoteCount, remoteNext;
-static uint32_t remoteSerial; /* messages taken in, a card refills when it hasn't seen the latest */
+Remote remotes[kRemoteMax];
+uint32_t remoteCount, remoteNext;
+uint32_t remoteSerial; /* messages taken in, a card refills when it hasn't seen the latest */
 
-} // namespace remote
+const Remote* findRemote(uint64_t peer)
+{
+    if (peer == 0) return nullptr;
+    for (uint32_t i = 0; i < remoteCount; i++)
+        if (remotes[i].peer == peer) return &remotes[i];
+    return nullptr;
+}
+
+} // namespace
 
 namespace globals
 {
@@ -40,14 +48,6 @@ int canSend;           /* this HellForge has the mod channel */
 
 namespace remote
 {
-
-static const Remote* findRemote(uint64_t peer)
-{
-    if (peer == 0) return nullptr;
-    for (uint32_t i = 0; i < remoteCount; i++)
-        if (remotes[i].peer == peer) return &remotes[i];
-    return nullptr;
-}
 
 void onMessage(HfMod* mod, const HfEventInfo* event, void* user)
 {
