@@ -112,8 +112,8 @@ static uint8_t* rowFlag(Settings* s, int row)
     case kRowCollapseAnimate: return &s->collapseAnimate;
     case kRowWheel: return &s->wheel;
     case kRowInvert: return &s->wheelInvert;
-    case kRowLock: return &s->page_lock;
-    case kRowAdded: return &s->page_added;
+    case kRowLock: return &s->pageLock;
+    case kRowAdded: return &s->pageAdded;
     default: return &s->pageRearm;
     }
 }

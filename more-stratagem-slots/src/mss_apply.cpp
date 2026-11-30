@@ -60,11 +60,11 @@ void applySettings(int start)
     }
     if (g_extra != 0 && g_hooked && !g_loadoutHooked && g_loadoutCode) installLoadoutHooks(self);
 
-    int lock = g_hostOn ? g_hostLock : s->page_lock;
-    if (!start && (lock != g_pageLock || s->page_added != g_pageAdded))
-        LOG_ONCE(kLogSettings, "page_lock %s, page_added %s", lock ? "on" : "off", s->page_added ? "on" : "off");
+    int lock = g_hostOn ? g_hostLock : s->pageLock;
+    if (!start && (lock != g_pageLock || s->pageAdded != g_pageAdded))
+        LOG_ONCE(kLogSettings, "page_lock %s, page_added %s", lock ? "on" : "off", s->pageAdded ? "on" : "off");
     g_pageLock = lock;
-    g_pageAdded = s->page_added;
+    g_pageAdded = s->pageAdded;
 }
 
 /* The count control's change is saved and in force at once, and every open card follows. 1 if it changed. */
@@ -96,8 +96,8 @@ void settingsTick()
         LOG_ONCE(kLogSettings, "settings menu: applied%s; slots = %u, collapse %s (%u rows), page keys 0x%02X / 0x%02X, "
                  "page_wheel %s%s, page_lock %s, page_added %s, page_rearm %s", saved ? " and saved" : " (not saved)",
                  g_own.slots, g_own.collapse ? "on" : "off", g_own.collapseRows, g_own.keyPrev, g_own.keyNext,
-                 g_own.wheel ? "on" : "off", g_own.wheelInvert ? " (inverted)" : "", g_own.page_lock ? "on" : "off",
-                 g_own.page_added ? "on" : "off", g_own.pageRearm ? "on" : "off");
+                 g_own.wheel ? "on" : "off", g_own.wheelInvert ? " (inverted)" : "", g_own.pageLock ? "on" : "off",
+                 g_own.pageAdded ? "on" : "off", g_own.pageRearm ? "on" : "off");
     }
     ULONGLONG ms = GetTickCount64();
     if (!apply && ms - synced < kSyncEveryMs) return;

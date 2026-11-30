@@ -43,7 +43,7 @@ void syncHost()
     int on = 0;
     if (g_role == HF_SESSION_HOST)
     {
-        HostRow row = { kHostMagic, g_own.slots, g_own.page_lock };
+        HostRow row = { kHostMagic, g_own.slots, g_own.pageLock };
         ULONGLONG ms = GetTickCount64();
         if (memcmp(&row, &shared, sizeof row) != 0 && (refusedAt == 0 || ms - refusedAt >= kShareRetryMs))
         {
