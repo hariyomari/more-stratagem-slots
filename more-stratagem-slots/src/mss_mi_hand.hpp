@@ -17,7 +17,8 @@ struct Hand
 {
     uint8_t* record;
     uint8_t* twin;
-    uint32_t type, row;
+    uint32_t type;
+    uint32_t row;
 };
 
 inline int following()
@@ -30,7 +31,8 @@ int read(Hand* hand);
 struct Moved
 {
     int pending;
-    uint32_t type, row;
+    uint32_t type;
+    uint32_t row;
     int twin;
 };
 

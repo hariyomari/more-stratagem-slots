@@ -44,7 +44,8 @@ void mirrorEagles(uint32_t slot)
     int rearm = type == game::kTypeEagleRearm;
     if (!rearm && !isEagle(type))
         return;
-    uint64_t now = game::clockNow(), end = game::get64(from + game::kEntryCooldownEnd);
+    uint64_t now = game::clockNow();
+    uint64_t end = game::get64(from + game::kEntryCooldownEnd);
     uint32_t followed = 0;
     for (uint32_t k = 0; k < pager.items; k++)
     {

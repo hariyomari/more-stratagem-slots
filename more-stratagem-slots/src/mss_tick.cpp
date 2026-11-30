@@ -60,10 +60,12 @@ void gameTick()
             installHooks(hfMod);
         return;
     }
-    static int wasPrev, wasNext;
-    int prev = (GetAsyncKeyState(static_cast<int>(keyPrev)) & 0x8000) != 0,
-        next = (GetAsyncKeyState(static_cast<int>(keyNext)) & 0x8000) != 0;
-    int pressPrev = prev && !wasPrev, pressNext = next && !wasNext;
+    static int wasPrev;
+    static int wasNext;
+    int prev = (GetAsyncKeyState(static_cast<int>(keyPrev)) & 0x8000) != 0;
+    int next = (GetAsyncKeyState(static_cast<int>(keyNext)) & 0x8000) != 0;
+    int pressPrev = prev && !wasPrev;
+    int pressNext = next && !wasNext;
     wasPrev = prev;
     wasNext = next;
     ULONGLONG ms = GetTickCount64();
@@ -100,7 +102,8 @@ void gameTick()
             uint32_t seen = 0;
             for (uint32_t k = 0; k < pager.inRecord; k++)
             {
-                uint32_t type = game::get32(pager.state[k]), i = 0;
+                uint32_t type = game::get32(pager.state[k]);
+                uint32_t i = 0;
                 while (i < n && (taken[i] || pages::entryType(now, i) != type))
                     i++;
                 if (i < n)

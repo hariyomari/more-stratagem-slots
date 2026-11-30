@@ -51,7 +51,8 @@ void checkCount(uint8_t* panel, const uint8_t* loadout)
     }
     if (!loadout::localRecord(loadout))
         return; // another player's card
-    uint32_t limit = p->built ? p->extra : 0, index[game::kMaxExtra];
+    uint32_t limit = p->built ? p->extra : 0;
+    uint32_t index[game::kMaxExtra];
     uint32_t found = panels::extraEntries(loadout, index, nullptr, game::kMaxExtra);
     if (found <= limit)
         return;
@@ -166,7 +167,8 @@ uint64_t rowNav(Panel* p, int32_t dir)
         focus::setStrip(p);
         return game::kNavMoved;
     }
-    uint32_t slot = game::kGameSlots + static_cast<uint32_t>(p->focus), col = slot % game::kPerRow;
+    uint32_t slot = game::kGameSlots + static_cast<uint32_t>(p->focus);
+    uint32_t col = slot % game::kPerRow;
     if (dir == game::kNavDown || dir == game::kNavToEquipment)
     {
         int up = dir == game::kNavToEquipment;
@@ -249,7 +251,8 @@ uint32_t buildPanelHook(uint8_t* panel)
 
 int localRecord(const uint8_t* loadout)
 {
-    uint64_t peer = remote::recordPeer(loadout), local = game::localPeer();
+    uint64_t peer = remote::recordPeer(loadout);
+    uint64_t local = game::localPeer();
     return peer != 0 && peer == local;
 }
 
@@ -296,7 +299,9 @@ void* commitHook(uint8_t* panel, uint8_t* loadout)
     // The game's commit wipes the record's entries. Keep the extra ones first, in case this panel
     // has no extra slots to take them from (they would be lost from the profile at the next save
     // otherwise).
-    uint32_t index[game::kMaxExtra], saved = 0, before = 0;
+    uint32_t index[game::kMaxExtra];
+    uint32_t saved = 0;
+    uint32_t before = 0;
     if (loadout != nullptr)
     {
         saved = panels::extraEntries(loadout, index, &before, game::kMaxExtra);
@@ -309,7 +314,8 @@ void* commitHook(uint8_t* panel, uint8_t* loadout)
     void* result = original::commit(panel, loadout);
     if (loadout == nullptr)
         return result;
-    uint32_t count = game::get32(loadout + game::kLoadoutCount), gameCount = count;
+    uint32_t count = game::get32(loadout + game::kLoadoutCount);
+    uint32_t gameCount = count;
     if (count > game::kLoadoutMax)
         return result;
 

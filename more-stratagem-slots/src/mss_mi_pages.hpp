@@ -14,10 +14,14 @@ struct Pager
     int paged;      // its list has been in pages (more than one page, or an entry taken in)
     uint32_t picks; // items 0..picks-1
     uint32_t items; // the picks, then the entries taken in during the mission (page_added)
-    uint32_t perPage, pages, page;
+    uint32_t perPage;
+    uint32_t pages;
+    uint32_t page;
     uint32_t inRecord; // the picks the record went to the mission with (page 1 at ready-up)
     int checked; // those picks were seen in the local player's list (the record was this player's)
-    uint32_t fixedTypes[game::kGameListMax], fixed; // the game's entries at ready-up, on every page
+    // the game's entries at ready-up, on every page
+    uint32_t fixedTypes[game::kGameListMax];
+    uint32_t fixed;
     // each item's entry at ready-up (or when it was taken in)
     uint8_t fresh[kMaxItems][game::kLoadoutSlot];
     // its entry now, or as of the last page change while it is in the list

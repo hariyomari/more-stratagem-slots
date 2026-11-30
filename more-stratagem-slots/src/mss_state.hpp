@@ -52,7 +52,8 @@ namespace globals
 extern const HfApi* hfApi;
 extern HfMod* hfMod;
 extern uintptr_t hfGame;
-extern uint32_t slots, extra;
+extern uint32_t slots;
+extern uint32_t extra;
 extern int foldSet;
 extern uint32_t foldRows;
 extern int foldAnimate;
@@ -75,7 +76,9 @@ namespace game
 
 extern WidgetInitFn widgetInit;
 extern WidgetSetTypeFn widgetSetType;
-extern NodeVec2Fn nodeSetPosition, nodeSetPivot, nodeSetAnchor;
+extern NodeVec2Fn nodeSetPosition;
+extern NodeVec2Fn nodeSetPivot;
+extern NodeVec2Fn nodeSetAnchor;
 extern NodeAddChildFn nodeAddChild;
 extern NodeVec2Fn nodeSetSize;
 extern NodeInitFn nodeInit;
@@ -136,7 +139,10 @@ extern game::ListUpdateFn listUpdate;
 namespace game
 {
 
-extern NodeFn textInit, nodeLayout, textChanged, frameLayout;
+extern NodeFn textInit;
+extern NodeFn nodeLayout;
+extern NodeFn textChanged;
+extern NodeFn frameLayout;
 extern TextFontFn textFont;
 extern TextReleaseFn textRelease;
 extern NodeSetLayerFn nodeSetLayer;
@@ -175,7 +181,8 @@ namespace globals
 
 extern int parkOk;
 extern int activatingLocal;
-extern uint32_t keyPrev, keyNext;
+extern uint32_t keyPrev;
+extern uint32_t keyNext;
 extern int wheelOn;
 extern int wheelInvert;
 extern int pageLock;
@@ -200,7 +207,8 @@ extern volatile LONG64 listSeen;
 extern uint8_t* pickingScreen;
 extern int picked;
 extern panels::Panel panelTable[game::kMaxPanels];
-extern uint32_t panelCount, evictNext;
+extern uint32_t panelCount;
+extern uint32_t evictNext;
 extern uint8_t fakePanel[game::kCommitTypes + game::kGameSlots * game::kWidgetSize];
 extern uint8_t scratch[game::kLoadoutSize];
 extern uint8_t savedEntries[game::kMaxExtra * game::kLoadoutSlot];

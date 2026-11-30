@@ -106,7 +106,8 @@ void fit(Panel* p)
                  (panel[game::kPanelExpanded] ? game::kPanelHeightExpanded : 0.0f) +
                  strip::foldOpen(p) * static_cast<float>(p->rows) * game::kSlotPitch +
                  strip::slideIn(p) * game::kStripStep + (p->ctlShown ? game::kCtlStep : 0.0f);
-    float width, height;
+    float width;
+    float height;
     memcpy(&width, panel + game::kNodeSizeX, 4);
     memcpy(&height, panel + game::kNodeSizeY, 4);
     if (height != want)
@@ -118,7 +119,8 @@ void placeSlots(Panel* p, int pickRow)
     // rows under the game's four that have room, and a part of one
     float open = strip::foldOpen(p) * static_cast<float>(p->rows);
     p->ctlShown = control::isShown(p);
-    float ctl = p->ctlShown ? game::kCtlStep : 0.0f, strip = strip::slideIn(p);
+    float ctl = p->ctlShown ? game::kCtlStep : 0.0f;
+    float strip = strip::slideIn(p);
     float base = game::kSlotOrigin + ctl + strip * game::kStripStep;
     for (uint32_t slot = 0; slot < slotCount(p); slot++)
     {
@@ -150,7 +152,8 @@ void placeSlots(Panel* p, int pickRow)
     for (uint32_t k = p->extra; k < game::kMaxExtra; k++) // past the count: out of sight
         game::nodeSetPosition(extraWidget(p, k),
                               game::vec2(game::kSlotOrigin + kHideX, game::kSlotOrigin));
-    float boosterX = game::kBoosterX, boosterY = base + open * game::kSlotPitch;
+    float boosterX = game::kBoosterX;
+    float boosterY = base + open * game::kSlotPitch;
     if (pickRow >= 0)
     {
         if (pickRow == 0)
@@ -283,7 +286,9 @@ namespace panels
 // index into the record, at most `limit`.
 uint32_t extraEntries(const uint8_t* loadout, uint32_t* index, uint32_t* countOut, uint32_t limit)
 {
-    uint32_t count = game::get32(loadout + game::kLoadoutCount), shown = 0, found = 0;
+    uint32_t count = game::get32(loadout + game::kLoadoutCount);
+    uint32_t shown = 0;
+    uint32_t found = 0;
     if (count > game::kLoadoutMax)
         count = game::kLoadoutMax;
     for (uint32_t j = 0; j < count && found < limit; j++)

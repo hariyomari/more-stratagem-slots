@@ -36,7 +36,14 @@ int rearmsAfterUses(uint32_t type)
 {
     // HF_FIELD(StratagemRearm, rearms) spelled out, since SDK 16's hellforge_components.h has no
     // HfStratagemRearm
-    static const HfField rearms = {"StratagemRearm", 25480438u, 0, 4, HF_TYPE_U32, __LINE__};
+    static const HfField rearms = {
+        .component = "StratagemRearm",
+        .layout = 25480438u,
+        .offset = 0,
+        .size = 4,
+        .type = HF_TYPE_U32,
+        .line = __LINE__,
+    };
     HfLiveValue live;
     if (hfApi->version < kRearmSdk)
         return 0;
@@ -55,7 +62,8 @@ void findEntries(const uint8_t* list, uint32_t n, int* found, int* parkRow)
     {
         if (!pager.shown[k] || pager.gone[k])
             continue;
-        uint32_t type = game::get32(pager.state[k]), i = 0;
+        uint32_t type = game::get32(pager.state[k]);
+        uint32_t i = 0;
         while (i < n && (taken[i] || pages::entryType(list, i) != type))
             i++;
         if (i == n)
@@ -70,7 +78,8 @@ void findEntries(const uint8_t* list, uint32_t n, int* found, int* parkRow)
 // left the list. `row` (or -1) and `page` (0 for a parked entry) are for the log.
 int rearmDone(uint8_t* entry, const uint8_t* fresh, int row, uint32_t page, uint64_t now)
 {
-    uint32_t type = game::get32(fresh), full = game::get32(fresh + game::kEntryUses);
+    uint32_t type = game::get32(fresh);
+    uint32_t full = game::get32(fresh + game::kEntryUses);
     if (entry == nullptr)
     {
         LOG_ONCE(
@@ -125,7 +134,8 @@ void markSpent(uint32_t slot)
     uint32_t type = game::get32(e);
     if (game::get32(e + game::kEntryUses) != 0 || !rearmsAfterUses(type))
         return;
-    int found[pages::kMaxItems], parkRow[game::kGameListMax];
+    int found[pages::kMaxItems];
+    int parkRow[game::kGameListMax];
     findEntries(list, n, found, parkRow);
     uint8_t* mark = nullptr;
     const uint8_t* fresh = nullptr;
@@ -179,7 +189,8 @@ void tick()
     uint64_t now = game::clockNow();
     if (list == nullptr || n > game::kGameListMax || now == 0)
         return;
-    int found[pages::kMaxItems], parkRow[game::kGameListMax];
+    int found[pages::kMaxItems];
+    int parkRow[game::kGameListMax];
     findEntries(list, n, found, parkRow);
     for (uint32_t k = 0; k < pager.items; k++)
     {

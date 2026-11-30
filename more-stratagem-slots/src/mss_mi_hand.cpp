@@ -89,7 +89,8 @@ int read(Hand* hand)
     for (uint32_t i = 0; i < n; i++)
     {
         uint8_t* r = records + static_cast<size_t>(i) * kArmedStride;
-        uint32_t type = game::get32(r + kArmedType), row = game::get32(r + kArmedRow);
+        uint32_t type = game::get32(r + kArmedType);
+        uint32_t row = game::get32(r + kArmedRow);
         if (game::get64(r + kArmedPeer) != peer || r[1] != 0 || row >= game::kGameListMax ||
             type == 0)
             continue;
@@ -205,7 +206,8 @@ int switchTo(uint32_t to, const char* why, int force)
     {
         if (!pager.shown[k] || pager.gone[k])
             continue;
-        uint32_t type = game::get32(pager.state[k]), i = 0;
+        uint32_t type = game::get32(pager.state[k]);
+        uint32_t i = 0;
         while (i < n && (taken[i] || entryType(list, i) != type))
             i++;
         if (i == n)
@@ -225,7 +227,8 @@ int switchTo(uint32_t to, const char* why, int force)
                game::kLoadoutSlot);
     }
     // whose entry the in-hand record names: a pick's, or a parked entry's
-    int handItem = -1, handPark = -1;
+    int handItem = -1;
+    int handPark = -1;
     if (inHand)
     {
         for (uint32_t k = 0; k < pager.items; k++)
@@ -292,7 +295,10 @@ int switchTo(uint32_t to, const char* why, int force)
     uint8_t out[game::kGameListMax][game::kLoadoutSlot];
     int src[game::kGameListMax]; // each one's row in the list now, or -1
     uint8_t held[kMaxItems] = {0};
-    uint32_t count = 0, put = 0, heldIn = 0, room = game::kGameListMax - kept - tails;
+    uint32_t count = 0;
+    uint32_t put = 0;
+    uint32_t heldIn = 0;
+    uint32_t room = game::kGameListMax - kept - tails;
     int noRow = 0; // the entry in hand found no row
     for (uint32_t i = 0; i < kept; i++)
     {
@@ -633,7 +639,8 @@ void augmentHook(uint8_t* record)
     if (parkOk && matched == picks && added >= game::kParkFrom)
         for (uint32_t i = 0; i < after && parks < game::kGameListMax; i++)
         {
-            uint32_t type = entryType(record, i), j = 0;
+            uint32_t type = entryType(record, i);
+            uint32_t j = 0;
             if (pickOf[i] >= 0 || !parking::parkable(type))
                 continue;
             while (j < i && !(park[j] && entryType(record, j) == type))
@@ -734,7 +741,8 @@ void augmentHook(uint8_t* record)
     else
     {
         // drop the last picks (past the game's four) until it fits, then the end
-        uint32_t over = after - game::kGameListMax, dropped = 0;
+        uint32_t over = after - game::kGameListMax;
+        uint32_t dropped = 0;
         for (uint32_t i = after; i-- > 0 && dropped < over;)
             if (pickOf[i] >= static_cast<int>(game::kGameSlots))
             {
@@ -845,7 +853,8 @@ void loadAssetsHook(uint8_t* entry, uint32_t stage, uint8_t ack, uint64_t by, ui
         original::loadAssets(entry, stage, ack, by, extra);
         return;
     }
-    uint32_t n = game::get32(list + game::kLoadoutCount), count = n;
+    uint32_t n = game::get32(list + game::kLoadoutCount);
+    uint32_t count = n;
     if (n > game::kGameListMax)
     {
         original::loadAssets(entry, stage, ack, by, extra);
@@ -903,7 +912,9 @@ uint64_t activateHook(uint64_t unused, uint64_t peer, uint32_t* armed, void* whe
                         : nullptr;
     if (list == nullptr)
         return callActivate(unused, peer, armed, where, flag);
-    uint32_t type = armed[0], slot = armed[1], n = game::get32(list + game::kLoadoutCount);
+    uint32_t type = armed[0];
+    uint32_t slot = armed[1];
+    uint32_t n = game::get32(list + game::kLoadoutCount);
     const uint8_t* record;
     int inHand = armedRow(&record);
     LOG_ONCE(logs::kHand,
@@ -981,7 +992,9 @@ void ballEndedHook(uint64_t unused, uint32_t player, uint32_t* ball)
         original::ballEnded(unused, player, ball);
         return;
     }
-    uint32_t type = ball[0], slot = ball[1], i = 0;
+    uint32_t type = ball[0];
+    uint32_t slot = ball[1];
+    uint32_t i = 0;
     LOG_ONCE(
         logs::kHand,
         "a thrown stratagem ended without an activation: type %u, slot %u (now type %u there), page %u",

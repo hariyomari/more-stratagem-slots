@@ -44,7 +44,13 @@ void publish()
     host.slots = hostSlots;
     host.pageLock = hostLock != 0;
     hmk::page::hotkey(own.menuKey, own.menuMods);
-    hmk::page::publish(&own, &host, {hostOn != 0, role == HF_SESSION_HOST, oldFile != 0});
+    hmk::page::publish(&own,
+                       &host,
+                       {
+                           .hostOn = hostOn != 0,
+                           .hosting = role == HF_SESSION_HOST,
+                           .legacy = oldFile != 0,
+                       });
 }
 
 // entry::gameTick calls this. 1 when Apply was pressed, with the draft in *out.

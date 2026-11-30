@@ -25,7 +25,9 @@ constexpr uint32_t kHostMagic = 0x3148534Du;        // "MSH1"
 constexpr uint32_t kShareRetryMs = 5000u;
 struct HostRow
 {
-    uint32_t magic, slots, page_lock;
+    uint32_t magic;
+    uint32_t slots;
+    uint32_t page_lock;
 };
 
 } // namespace
@@ -73,7 +75,11 @@ void sync()
     int on = 0;
     if (role == HF_SESSION_HOST)
     {
-        HostRow row = {kHostMagic, own.slots, own.pageLock};
+        HostRow row = {
+            .magic = kHostMagic,
+            .slots = own.slots,
+            .page_lock = own.pageLock,
+        };
         ULONGLONG ms = GetTickCount64();
         if (memcmp(&row, &shared, sizeof row) != 0 &&
             (refusedAt == 0 || ms - refusedAt >= kShareRetryMs))

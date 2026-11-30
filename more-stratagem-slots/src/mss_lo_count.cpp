@@ -61,8 +61,10 @@ void drawPart(Panel* p, int part, int look)
 // One part of the bar. 0 when one of its nodes got another UI context than `want`.
 int buildPart(uint8_t* bar, int part, float x, float width, uint64_t want)
 {
-    uint8_t *box = bar + CTL_PART(part), *fill = box + game::kCtlPartFill,
-            *text = box + game::kCtlPartText, *frame = box + game::kCtlPartFrame;
+    uint8_t* box = bar + CTL_PART(part);
+    uint8_t* fill = box + game::kCtlPartFill;
+    uint8_t* text = box + game::kCtlPartText;
+    uint8_t* frame = box + game::kCtlPartFrame;
     game::nodeInit(box, game::kNodeKindBox);
     game::nodeInit(fill, game::kNodeKindFill);
     game::put32(fill + game::kFillImage, 0xFFFFFFFFu);
@@ -85,7 +87,8 @@ int buildPart(uint8_t* bar, int part, float x, float width, uint64_t want)
     game::nodeAddChild(box, fill, 0);
     if (frameOn)
     {
-        float thick = 2.0f, gap = game::kStripSideGap;
+        float thick = 2.0f;
+        float gap = game::kStripSideGap;
         memcpy(frame + game::kFrameThickness, &thick, 4);
         memcpy(frame + game::kFrameSideGap, &gap, 4);
         game::nodeSetSize(frame, game::vec2(width, game::kStripHeight));
@@ -163,7 +166,9 @@ int keyboardOk;           // the keyboard hook is in (typing needs it)
 // Keys the keyboard hook took while typing. The hook's thread writes the ring, the game thread
 // reads it.
 SRWLOCK typedLock = SRWLOCK_INIT;
-uint32_t typedKeys[16], typedHead, typedTail;
+uint32_t typedKeys[16];
+uint32_t typedHead;
+uint32_t typedTail;
 
 } // namespace globals
 
@@ -182,7 +187,8 @@ void draw(Panel* p)
     // only when it changed
     label::setText(p->ctl + CTL_PART(game::kCtlCountPart) + game::kCtlPartText, text);
     int locked = settings::countLocked();
-    int minusOn = !locked && slots > game::kGameSlots, plusOn = !locked && slots < game::kMaxSlots;
+    int minusOn = !locked && slots > game::kGameSlots;
+    int plusOn = !locked && slots < game::kMaxSlots;
     drawPart(p, game::kCtlMinusPart, !minusOn ? 3 : p->ctlHover == game::kCtlMinusPart ? 1 : 0);
     drawPart(p, game::kCtlPlusPart, !plusOn ? 3 : p->ctlHover == game::kCtlPlusPart ? 1 : 0);
     drawPart(p,

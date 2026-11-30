@@ -54,7 +54,8 @@ void follow(ULONGLONG ms)
     // list opens, the record shows for one update with the type and row of the last stratagem
     // thrown, before the game clears it or the next code fills it (seen in game, 0.2.0: that
     // stratagem was put in the list of the page shown, for nothing).
-    static uint32_t oddType, oddRow;
+    static uint32_t oddType;
+    static uint32_t oddRow;
     static ULONGLONG oddSince;
     int odd = inHand && !(hand.row < n && pages::entryType(list, hand.row) == hand.type);
     if (!odd)
@@ -71,7 +72,8 @@ void follow(ULONGLONG ms)
         // make. The record moves to its type's entry, which is put in the list first if it is out.
         // the list is not written again every update for an entry that finds no row
         static ULONGLONG tried;
-        static uint32_t saidType, saidRow;
+        static uint32_t saidType;
+        static uint32_t saidRow;
         uint32_t i = 0;
         while (i < n && pages::entryType(list, i) != hand.type)
             i++;
@@ -113,7 +115,8 @@ void follow(ULONGLONG ms)
     {
         if (!pager.held[k] || pager.gone[k])
             continue;
-        uint32_t type = game::get32(pager.state[k]), i = 0;
+        uint32_t type = game::get32(pager.state[k]);
+        uint32_t i = 0;
         if (inHand && hand.type == type)
         {
             pager.heldUntil[k] = ms + kHeldGraceMs;

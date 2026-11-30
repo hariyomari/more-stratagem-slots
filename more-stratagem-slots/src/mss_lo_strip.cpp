@@ -95,8 +95,10 @@ void build(Panel* p, uint64_t want, const char* how)
     p->stripLook = -1;
     if (!foldOn || !foldSet)
         return;
-    uint8_t *box = p->strip, *fill = box + game::kStripFill, *text = box + game::kStripText,
-            *frame = box + game::kStripFrame;
+    uint8_t* box = p->strip;
+    uint8_t* fill = box + game::kStripFill;
+    uint8_t* text = box + game::kStripText;
+    uint8_t* frame = box + game::kStripFrame;
     memset(box, 0, game::kStripBytes);
     game::nodeInit(box, game::kNodeKindBox);
     game::nodeInit(fill, game::kNodeKindFill);
@@ -132,7 +134,8 @@ void build(Panel* p, uint64_t want, const char* how)
     {
         // its lines and its sides' gap before its size, then its layout, as SlotWidget_ApplyState
         // does it
-        float thick = 2.0f, gap = game::kStripSideGap;
+        float thick = 2.0f;
+        float gap = game::kStripSideGap;
         memcpy(frame + game::kFrameThickness, &thick, 4);
         memcpy(frame + game::kFrameSideGap, &gap, 4);
         game::nodeSetSize(frame, game::vec2(game::kStripWidth, game::kStripHeight));

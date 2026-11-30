@@ -33,12 +33,14 @@ namespace globals
 const HfApi* hfApi;
 HfMod* hfMod;
 uintptr_t hfGame;
-uint32_t slots = 8, extra = 4; // the count in force
-int foldSet = 1;               // collapse: loadouts of many rows have the fold strip
-uint32_t foldRows = 2;         // collapse_rows: from this many rows
-int foldAnimate = 1;           // collapse_animate: the rows open and close over game::kFoldSeconds
-int foldOn;                    // the strip's code matched
-int frameOn;                   // its outline's code matched
+// the count in force
+uint32_t slots = 8;
+uint32_t extra = 4;
+int foldSet = 1;       // collapse: loadouts of many rows have the fold strip
+uint32_t foldRows = 2; // collapse_rows: from this many rows
+int foldAnimate = 1;   // collapse_animate: the rows open and close over game::kFoldSeconds
+int foldOn;            // the strip's code matched
+int frameOn;           // its outline's code matched
 
 } // namespace globals
 
@@ -56,7 +58,9 @@ namespace game
 
 WidgetInitFn widgetInit;
 WidgetSetTypeFn widgetSetType;
-NodeVec2Fn nodeSetPosition, nodeSetPivot, nodeSetAnchor;
+NodeVec2Fn nodeSetPosition;
+NodeVec2Fn nodeSetPivot;
+NodeVec2Fn nodeSetAnchor;
 NodeAddChildFn nodeAddChild;
 NodeVec2Fn nodeSetSize;
 NodeInitFn nodeInit;
@@ -117,7 +121,10 @@ ListUpdateFn listUpdate;
 namespace game
 {
 
-NodeFn textInit, nodeLayout, textChanged, frameLayout;
+NodeFn textInit;
+NodeFn nodeLayout;
+NodeFn textChanged;
+NodeFn frameLayout;
 TextFontFn textFont;
 TextReleaseFn textRelease;
 NodeSetLayerFn nodeSetLayer;
@@ -156,11 +163,13 @@ namespace globals
 
 int parkOk;          // parking's code matched, and the label's hook and the Eagles' are there
 int activatingLocal; // inside the game's activation of a local player's stratagem
-uint32_t keyPrev = 'Q', keyNext = 'E'; // virtual-key codes
-int wheelOn = 1;                       // page_wheel: the mouse wheel changes pages too
-int wheelInvert;                       // page_wheel_invert: wheel up is the previous page
-int pageLock; // page_lock: no page change while a stratagem of the page is called in or in hand
-int followOk; // the in-hand record's code matched, so the pages can follow a stratagem in hand
+// virtual-key codes
+uint32_t keyPrev = 'Q';
+uint32_t keyNext = 'E';
+int wheelOn = 1; // page_wheel: the mouse wheel changes pages too
+int wheelInvert; // page_wheel_invert: wheel up is the previous page
+int pageLock;    // page_lock: no page change while a stratagem of the page is called in or in hand
+int followOk;    // the in-hand record's code matched, so the pages can follow a stratagem in hand
 
 } // namespace globals
 
@@ -187,7 +196,8 @@ uint8_t* pickingScreen;
 int picked;
 
 Panel panelTable[game::kMaxPanels];
-uint32_t panelCount, evictNext;
+uint32_t panelCount;
+uint32_t evictNext;
 
 // The commit computes uses from the four types at game::kCommitTypes. A buffer shaped like a panel
 // lets it do that for the extra slots too, into a scratch copy of the record.
@@ -210,7 +220,8 @@ namespace game
 
 uint64_t vec2(float x, float y)
 {
-    uint32_t bx, by;
+    uint32_t bx;
+    uint32_t by;
     memcpy(&bx, &x, 4);
     memcpy(&by, &y, 4);
     return static_cast<uint64_t>(by) << 32 | bx;

@@ -140,8 +140,10 @@ void logRows(const uint8_t* list)
     for (uint32_t r = 0; r < kHudRows && r < count; r++)
     {
         const uint8_t* row = list + game::kHudRow0 + r * kRowStride;
-        uint32_t type = game::get32(row + kRowType), state = game::get32(row + kRowState);
-        float flash, left;
+        uint32_t type = game::get32(row + kRowType);
+        uint32_t state = game::get32(row + kRowState);
+        float flash;
+        float left;
         memcpy(&flash, row + kRowFlash, 4);
         memcpy(&left, row + kRowCallLeft, 4);
         int changed = last[r][0] != type || last[r][1] != state;
@@ -226,7 +228,8 @@ void settleRows(uint8_t* list)
     {
         uint8_t* row = list + game::kHudRow0 + r * kRowStride;
         uint32_t entry = game::get32(row + kRowIndex);
-        float flash, linger;
+        float flash;
+        float linger;
         memcpy(&flash, row + kRowFlash, 4);
         memcpy(&linger, row + kRowLinger, 4);
         if (entry >= game::kGameListMax || ((rows >> entry) & 1) == 0)
@@ -317,7 +320,8 @@ void listUpdateHook(uint8_t* list, float a, uint32_t b, float c)
     {
         // the second frame too: the size comes from the layout
         l->logged++;
-        float size[2], row[2];
+        float size[2];
+        float row[2];
         memcpy(size, node + game::kNodeSizeX, 8);
         memcpy(row, list + game::kHudRow0 + game::kNodeSizeX, 8);
         LOG_ONCE(logs::kLabel,

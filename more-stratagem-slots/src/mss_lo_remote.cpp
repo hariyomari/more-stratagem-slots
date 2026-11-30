@@ -28,15 +28,19 @@ constexpr uint32_t kRemoteResendMs = 2000u;
 constexpr uint32_t kRemoteSeenMs = 3000u;
 struct RemoteMessage
 {
-    uint32_t magic, count, types[game::kMaxExtra];
+    uint32_t magic;
+    uint32_t count;
+    uint32_t types[game::kMaxExtra];
 };
 struct Remote
 {
     uint64_t peer;
-    uint32_t count, types[game::kMaxExtra];
+    uint32_t count;
+    uint32_t types[game::kMaxExtra];
 };
 Remote remotes[kRemoteMax];
-uint32_t remoteCount, remoteNext;
+uint32_t remoteCount;
+uint32_t remoteNext;
 uint32_t remoteSerial; // messages taken in, a card refills when it hasn't seen the latest
 
 const Remote* findRemote(uint64_t peer)
@@ -113,7 +117,9 @@ void onMessage(HfMod* mod, const HfEventInfo* event, void* user)
 
 void fillExtras(Panel* p, const uint8_t* loadout)
 {
-    uint32_t index[game::kMaxExtra], count = 0, found = 0;
+    uint32_t index[game::kMaxExtra];
+    uint32_t count = 0;
+    uint32_t found = 0;
     if (loadout != nullptr)
         found = panels::extraEntries(loadout, index, &count, p->extra);
     // Another player's card shows what they sent, whatever the record holds. The game syncs their
@@ -156,12 +162,18 @@ void sync(Panel* p)
 {
     const uint8_t* loadout = reinterpret_cast<const uint8_t*>(
         static_cast<uintptr_t>(game::get64(p->panel + game::kPanelShown)));
-    uint64_t peer = recordPeer(loadout), local = game::localPeer();
+    uint64_t peer = recordPeer(loadout);
+    uint64_t local = game::localPeer();
     if (peer == 0 || local == 0)
         return;
     ULONGLONG ms = GetTickCount64();
-    static ULONGLONG othersSeen, lastSent;
-    static RemoteMessage sent = {0, 0xFFFFFFFFu, {0}};
+    static ULONGLONG othersSeen;
+    static ULONGLONG lastSent;
+    static RemoteMessage sent = {
+        .magic = 0,
+        .count = 0xFFFFFFFFu,
+        .types = {0},
+    };
     if (peer != local)
     {
         othersSeen = ms;
@@ -186,7 +198,11 @@ void sync(Panel* p)
     }
     if (!canSend || ms - othersSeen > kRemoteSeenMs)
         return;
-    RemoteMessage out = {kRemoteMagic, 0, {0}};
+    RemoteMessage out = {
+        .magic = kRemoteMagic,
+        .count = 0,
+        .types = {0},
+    };
     for (uint32_t k = 0; k < p->extra; k++)
     {
         const uint8_t* w = panels::extraWidget(p, k);

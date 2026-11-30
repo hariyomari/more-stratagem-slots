@@ -69,7 +69,11 @@ namespace
 
 // Which optional parts' code matched at the game-loaded event. Their hooks go in later, with the
 // rest.
-int labelCode, eagleCode, followCode, ballCode, parkCode;
+int labelCode;
+int eagleCode;
+int followCode;
+int ballCode;
+int parkCode;
 
 // Checks the game's code and leaves the hooks for the ship (installHooks). Only reads here, so
 // HellForge's watch thread moves on at once.
@@ -249,36 +253,56 @@ void installLoadoutHooks(HfMod* mod)
         void* detour;
         void** original;
     } loadoutHooks[] = {
-        {rva::kCommit,
-         reinterpret_cast<void*>(loadout::commitHook),
-         reinterpret_cast<void**>(&original::commit)},
-        {rva::kBuildPanel,
-         reinterpret_cast<void*>(loadout::buildPanelHook),
-         reinterpret_cast<void**>(&original::buildPanel)},
-        {rva::kRefresh,
-         reinterpret_cast<void*>(loadout::refreshHook),
-         reinterpret_cast<void**>(&original::refresh)},
-        {rva::kSetFocus,
-         reinterpret_cast<void*>(loadout::setFocusHook),
-         reinterpret_cast<void**>(&original::setFocus)},
-        {rva::kSetSlot,
-         reinterpret_cast<void*>(loadout::setSlotHook),
-         reinterpret_cast<void**>(&original::setSlot)},
-        {rva::kPickerInput,
-         reinterpret_cast<void*>(loadout::pickerInputHook),
-         reinterpret_cast<void**>(&original::pickerInput)},
-        {rva::kClosePicker,
-         reinterpret_cast<void*>(loadout::closePickerHook),
-         reinterpret_cast<void**>(&original::closePicker)},
-        {rva::kOpenPicker,
-         reinterpret_cast<void*>(loadout::openPickerHook),
-         reinterpret_cast<void**>(&original::openPicker)},
-        {rva::kHover,
-         reinterpret_cast<void*>(loadout::hoverHook),
-         reinterpret_cast<void**>(&original::hover)},
-        {rva::kNav,
-         reinterpret_cast<void*>(loadout::navHook),
-         reinterpret_cast<void**>(&original::nav)},
+        {
+            .rva = rva::kCommit,
+            .detour = reinterpret_cast<void*>(loadout::commitHook),
+            .original = reinterpret_cast<void**>(&original::commit),
+        },
+        {
+            .rva = rva::kBuildPanel,
+            .detour = reinterpret_cast<void*>(loadout::buildPanelHook),
+            .original = reinterpret_cast<void**>(&original::buildPanel),
+        },
+        {
+            .rva = rva::kRefresh,
+            .detour = reinterpret_cast<void*>(loadout::refreshHook),
+            .original = reinterpret_cast<void**>(&original::refresh),
+        },
+        {
+            .rva = rva::kSetFocus,
+            .detour = reinterpret_cast<void*>(loadout::setFocusHook),
+            .original = reinterpret_cast<void**>(&original::setFocus),
+        },
+        {
+            .rva = rva::kSetSlot,
+            .detour = reinterpret_cast<void*>(loadout::setSlotHook),
+            .original = reinterpret_cast<void**>(&original::setSlot),
+        },
+        {
+            .rva = rva::kPickerInput,
+            .detour = reinterpret_cast<void*>(loadout::pickerInputHook),
+            .original = reinterpret_cast<void**>(&original::pickerInput),
+        },
+        {
+            .rva = rva::kClosePicker,
+            .detour = reinterpret_cast<void*>(loadout::closePickerHook),
+            .original = reinterpret_cast<void**>(&original::closePicker),
+        },
+        {
+            .rva = rva::kOpenPicker,
+            .detour = reinterpret_cast<void*>(loadout::openPickerHook),
+            .original = reinterpret_cast<void**>(&original::openPicker),
+        },
+        {
+            .rva = rva::kHover,
+            .detour = reinterpret_cast<void*>(loadout::hoverHook),
+            .original = reinterpret_cast<void**>(&original::hover),
+        },
+        {
+            .rva = rva::kNav,
+            .detour = reinterpret_cast<void*>(loadout::navHook),
+            .original = reinterpret_cast<void**>(&original::nav),
+        },
     };
     if (loadoutHooked || !loadoutCode)
         return;
@@ -326,24 +350,36 @@ void installHooks(HfMod* mod)
         void* detour;
         void** original;
     } hooks[] = {
-        {rva::kAugment,
-         reinterpret_cast<void*>(pages::augmentHook),
-         reinterpret_cast<void**>(&original::augment)},
-        {rva::kReset,
-         reinterpret_cast<void*>(pages::resetHook),
-         reinterpret_cast<void**>(&original::reset)},
-        {rva::kLoadAssets,
-         reinterpret_cast<void*>(pages::loadAssetsHook),
-         reinterpret_cast<void**>(&original::loadAssets)},
-        {rva::kActivate,
-         reinterpret_cast<void*>(hand::activateHook),
-         reinterpret_cast<void**>(&original::activate)},
-        {rva::kListOpen,
-         reinterpret_cast<void*>(pages::listOpenHook),
-         reinterpret_cast<void**>(&original::listOpen)},
-        {rva::kCopyLoadout,
-         reinterpret_cast<void*>(pages::copyLoadoutHook),
-         reinterpret_cast<void**>(&original::copyLoadout)},
+        {
+            .rva = rva::kAugment,
+            .detour = reinterpret_cast<void*>(pages::augmentHook),
+            .original = reinterpret_cast<void**>(&original::augment),
+        },
+        {
+            .rva = rva::kReset,
+            .detour = reinterpret_cast<void*>(pages::resetHook),
+            .original = reinterpret_cast<void**>(&original::reset),
+        },
+        {
+            .rva = rva::kLoadAssets,
+            .detour = reinterpret_cast<void*>(pages::loadAssetsHook),
+            .original = reinterpret_cast<void**>(&original::loadAssets),
+        },
+        {
+            .rva = rva::kActivate,
+            .detour = reinterpret_cast<void*>(hand::activateHook),
+            .original = reinterpret_cast<void**>(&original::activate),
+        },
+        {
+            .rva = rva::kListOpen,
+            .detour = reinterpret_cast<void*>(pages::listOpenHook),
+            .original = reinterpret_cast<void**>(&original::listOpen),
+        },
+        {
+            .rva = rva::kCopyLoadout,
+            .detour = reinterpret_cast<void*>(pages::copyLoadoutHook),
+            .original = reinterpret_cast<void**>(&original::copyLoadout),
+        },
     };
     for (uint32_t i = 0; i < sizeof hooks / sizeof hooks[0]; i++)
         // the log says why
@@ -364,18 +400,26 @@ void installHooks(HfMod* mod)
             void* detour;
             void** original;
         } eagleHooks[] = {
-            {rva::kCooldown,
-             reinterpret_cast<void*>(eagles::cooldownHook),
-             reinterpret_cast<void**>(&original::cooldown)},
-            {rva::kCooldownSystems,
-             reinterpret_cast<void*>(eagles::cooldownSystemsHook),
-             reinterpret_cast<void**>(&original::cooldownSystems)},
-            {rva::kEaglesSpent,
-             reinterpret_cast<void*>(eagles::eaglesSpentHook),
-             reinterpret_cast<void**>(&original::eaglesSpent)},
-            {rva::kEaglesUsed,
-             reinterpret_cast<void*>(eagles::eaglesUsedHook),
-             reinterpret_cast<void**>(&original::eaglesUsed)},
+            {
+                .rva = rva::kCooldown,
+                .detour = reinterpret_cast<void*>(eagles::cooldownHook),
+                .original = reinterpret_cast<void**>(&original::cooldown),
+            },
+            {
+                .rva = rva::kCooldownSystems,
+                .detour = reinterpret_cast<void*>(eagles::cooldownSystemsHook),
+                .original = reinterpret_cast<void**>(&original::cooldownSystems),
+            },
+            {
+                .rva = rva::kEaglesSpent,
+                .detour = reinterpret_cast<void*>(eagles::eaglesSpentHook),
+                .original = reinterpret_cast<void**>(&original::eaglesSpent),
+            },
+            {
+                .rva = rva::kEaglesUsed,
+                .detour = reinterpret_cast<void*>(eagles::eaglesUsedHook),
+                .original = reinterpret_cast<void**>(&original::eaglesUsed),
+            },
         };
         for (uint32_t i = 0; i < sizeof eagleHooks / sizeof eagleHooks[0] && eagles; i++)
             if (hfApi->hook(mod,

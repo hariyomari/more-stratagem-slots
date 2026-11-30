@@ -58,7 +58,8 @@ uint32_t findRows(const uint8_t* list, uint32_t n, uint8_t* taken, int* row)
         row[c] = -1;
         if (pager.parkGone[c])
             continue;
-        uint32_t type = game::get32(pager.parkState[c]), i = 0;
+        uint32_t type = game::get32(pager.parkState[c]);
+        uint32_t i = 0;
         while (i < n && (taken[i] ||
                          game::get32(list + game::kLoadoutSlots + i * game::kLoadoutSlot) != type))
             i++;
@@ -96,12 +97,14 @@ uint32_t fit(const uint8_t* list)
     if (n > game::kGameListMax || pager.perPage == 0)
         return 0;
     uint8_t taken[game::kGameListMax] = {0};
-    uint32_t ours = 0, held = 0;
+    uint32_t ours = 0;
+    uint32_t held = 0;
     for (uint32_t k = 0; k < pager.items; k++)
     {
         if (!pager.shown[k] || pager.gone[k])
             continue;
-        uint32_t type = game::get32(pager.state[k]), i = 0;
+        uint32_t type = game::get32(pager.state[k]);
+        uint32_t i = 0;
         while (i < n && (taken[i] ||
                          game::get32(list + game::kLoadoutSlots + i * game::kLoadoutSlot) != type))
             i++;
@@ -114,7 +117,8 @@ uint32_t fit(const uint8_t* list)
     }
     // the parked entries the game would show now get rows whether they are in yet or not
     int parkRow[game::kGameListMax];
-    uint32_t parkedIn = parking::findRows(list, n, taken, parkRow), wanted = 0;
+    uint32_t parkedIn = parking::findRows(list, n, taken, parkRow);
+    uint32_t wanted = 0;
     for (uint32_t c = 0; c < pager.parks; c++)
         if (!pager.parkGone[c] && pager.parkWant[c] && !parking::usedUp(c, parkRow, n))
             wanted++;
@@ -125,7 +129,9 @@ uint32_t fit(const uint8_t* list)
         if (taken[i])
             continue;
         const uint8_t* e = list + game::kLoadoutSlots + i * game::kLoadoutSlot;
-        uint32_t type = game::get32(e), j = 0, k = 0;
+        uint32_t type = game::get32(e);
+        uint32_t j = 0;
+        uint32_t k = 0;
         while (j < pager.fixed && fixedTypes[j] != type)
             j++;
         if (j < pager.fixed)
@@ -161,7 +167,8 @@ uint32_t fit(const uint8_t* list)
         ours++;
         pager.paged = 1;
     }
-    uint32_t others = n - ours - parkedIn, room = game::kGameListMax - others;
+    uint32_t others = n - ours - parkedIn;
+    uint32_t room = game::kGameListMax - others;
     // a loadout that fits and has had nothing added keeps its one page, with whatever rows are free
     uint32_t spare = pager.paged ? game::kListSpare : 0;
     // the parked entries shown take the free rows first, then the page's

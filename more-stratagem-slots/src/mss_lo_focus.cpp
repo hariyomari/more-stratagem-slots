@@ -55,7 +55,8 @@ namespace focus
 
 void setState(uint8_t* widget, uint16_t bit, int on)
 {
-    uint16_t state, now;
+    uint16_t state;
+    uint16_t now;
     memcpy(&state, widget + game::kWidgetState, 2);
     now = on ? static_cast<uint16_t>(state | bit) : static_cast<uint16_t>(state & ~bit);
     if (now == state)
@@ -131,7 +132,8 @@ void syncFold(Panel* p)
 {
     if (!p->built)
         return;
-    float foldTo = isFolded(p) ? 0.0f : 1.0f, stripTo = p->stripOk ? 1.0f : 0.0f;
+    float foldTo = isFolded(p) ? 0.0f : 1.0f;
+    float stripTo = p->stripOk ? 1.0f : 0.0f;
     if (p->foldPos == foldTo && p->stripPos == stripTo)
     {
         p->foldTick = p->stripTick = 0;
@@ -157,7 +159,8 @@ namespace panels
 // at once the first time after a build and slides after that.
 void syncState(Panel* p)
 {
-    int strip = strip::wanted(p), ctl = control::isShown(p);
+    int strip = strip::wanted(p);
+    int ctl = control::isShown(p);
     if (strip != p->stripOk || ctl != p->ctlShown || !p->synced)
     {
         if (strip && !p->stripOk)
