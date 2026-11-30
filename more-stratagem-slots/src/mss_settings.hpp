@@ -2,16 +2,26 @@
 #include "mss.hpp"
 #include "mss_schema.hpp"
 
-namespace mss
+namespace settings
 {
 
 inline uint32_t clamp(uint32_t v, uint32_t lo, uint32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
 
-extern Settings g_own;
-extern int g_oldFile;
+} // namespace settings
 
-void clampSettings(Settings* s);
-int writeSettings();
-void loadSettings();
+namespace globals
+{
 
-} // namespace mss
+extern settings::Settings own;
+extern int oldFile;
+
+} // namespace globals
+
+namespace settings
+{
+
+void clampAll(Settings* s);
+int write();
+void load();
+
+} // namespace settings

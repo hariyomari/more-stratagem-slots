@@ -2,11 +2,11 @@
 #include "mss.hpp"
 #include "mss_settings.hpp"
 
-namespace mss
+namespace menu
 {
 
-void menuPublish();
-int menuTake(Settings* out);
-void addMenu(const HfApi* api, HfMod* mod);
+void publish();
+int take(settings::Settings* out);
+void add(const HfApi* api, HfMod* mod);
 
-} // namespace mss
+} // namespace menu

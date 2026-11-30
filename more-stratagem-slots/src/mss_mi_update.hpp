@@ -1,10 +1,16 @@
 #pragma once
 #include "mss.hpp"
 
-namespace mss
+namespace hand
 {
 
-void followHand(ULONGLONG ms);
+void follow(ULONGLONG ms);
+
+} // namespace hand
+
+namespace pages
+{
+
 int missionList(const uint8_t* list);
 
-} // namespace mss
+} // namespace pages

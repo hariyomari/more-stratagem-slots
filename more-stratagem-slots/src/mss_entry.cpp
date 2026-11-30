@@ -16,44 +16,91 @@
 #include "mss_apply.hpp"
 #include "mss_menu.hpp"
 
-namespace mss
+using game::ApplyStateFn;
+using game::AvailableFn;
+using game::CommitBroadcastFn;
+using game::CursorOverFn;
+using game::FrameInitFn;
+using game::InputIndexFn;
+using game::IsHoveredFn;
+using game::NavDirFn;
+using game::NodeAddChildFn;
+using game::NodeFn;
+using game::NodeInitFn;
+using game::NodeSetAlphaFn;
+using game::NodeSetColorFn;
+using game::NodeSetLayerFn;
+using game::NodeSetVisibleFn;
+using game::NodeVec2Fn;
+using game::PlaySoundFn;
+using game::SpecialModeFn;
+using game::StableToTypeFn;
+using game::TextFontFn;
+using game::TextReleaseFn;
+using game::WidgetInitFn;
+using game::WidgetSetTypeFn;
+using globals::canSend;
+using globals::canShare;
+using globals::codeChecked;
+using globals::eaglesOk;
+using globals::extra;
+using globals::foldOn;
+using globals::followOk;
+using globals::frameOn;
+using globals::hfApi;
+using globals::hfGame;
+using globals::hfMod;
+using globals::hookTried;
+using globals::hooked;
+using globals::labelOk;
+using globals::lateHooks;
+using globals::loadoutCode;
+using globals::loadoutHooked;
+using globals::pageLock;
+using globals::parkOk;
+using globals::slots;
+using globals::started;
+using globals::ticking;
+using globals::wheelThread;
+
+namespace entry
 {
 
 /* Which optional parts' code matched at the game-loaded event. Their hooks go in later, with the rest. */
-static int g_labelCode, g_eagleCode, g_followCode, g_ballCode, g_parkCode;
+static int labelCode, eagleCode, followCode, ballCode, parkCode;
 
 /* The loadout screen's hooks go in with the rest when the count is above 4, else the first time it goes above 4. The
  * commit goes first, so the record keeps its extra slots from the first refresh on. */
 void installLoadoutHooks(HfMod* mod)
 {
     static const struct { uint32_t rva; void* detour; void** original; } loadoutHooks[] = {
-        { kRvaCommit, reinterpret_cast<void*>(commitHook), reinterpret_cast<void**>(&g_commit) },
-        { kRvaBuildPanel, reinterpret_cast<void*>(buildPanelHook), reinterpret_cast<void**>(&g_buildPanel) },
-        { kRvaRefresh, reinterpret_cast<void*>(refreshHook), reinterpret_cast<void**>(&g_refresh) },
-        { kRvaSetFocus, reinterpret_cast<void*>(setFocusHook), reinterpret_cast<void**>(&g_setFocus) },
-        { kRvaSetSlot, reinterpret_cast<void*>(setSlotHook), reinterpret_cast<void**>(&g_setSlot) },
-        { kRvaPickerInput, reinterpret_cast<void*>(pickerInputHook), reinterpret_cast<void**>(&g_pickerInput) },
-        { kRvaClosePicker, reinterpret_cast<void*>(closePickerHook), reinterpret_cast<void**>(&g_closePicker) },
-        { kRvaOpenPicker, reinterpret_cast<void*>(openPickerHook), reinterpret_cast<void**>(&g_openPicker) },
-        { kRvaHover, reinterpret_cast<void*>(hoverHook), reinterpret_cast<void**>(&g_hover) },
-        { kRvaNav, reinterpret_cast<void*>(navHook), reinterpret_cast<void**>(&g_nav) },
+        { rva::kCommit, reinterpret_cast<void*>(loadout::commitHook), reinterpret_cast<void**>(&original::commit) },
+        { rva::kBuildPanel, reinterpret_cast<void*>(loadout::buildPanelHook), reinterpret_cast<void**>(&original::buildPanel) },
+        { rva::kRefresh, reinterpret_cast<void*>(loadout::refreshHook), reinterpret_cast<void**>(&original::refresh) },
+        { rva::kSetFocus, reinterpret_cast<void*>(loadout::setFocusHook), reinterpret_cast<void**>(&original::setFocus) },
+        { rva::kSetSlot, reinterpret_cast<void*>(loadout::setSlotHook), reinterpret_cast<void**>(&original::setSlot) },
+        { rva::kPickerInput, reinterpret_cast<void*>(loadout::pickerInputHook), reinterpret_cast<void**>(&original::pickerInput) },
+        { rva::kClosePicker, reinterpret_cast<void*>(loadout::closePickerHook), reinterpret_cast<void**>(&original::closePicker) },
+        { rva::kOpenPicker, reinterpret_cast<void*>(loadout::openPickerHook), reinterpret_cast<void**>(&original::openPicker) },
+        { rva::kHover, reinterpret_cast<void*>(loadout::hoverHook), reinterpret_cast<void**>(&original::hover) },
+        { rva::kNav, reinterpret_cast<void*>(loadout::navHook), reinterpret_cast<void**>(&original::nav) },
     };
-    if (g_loadoutHooked || !g_loadoutCode) return;
+    if (loadoutHooked || !loadoutCode) return;
     ULONGLONG started = GetTickCount64();
-    g_lateHooks = g_hooked; /* after the main hooks a loadout screen may be up already */
+    lateHooks = hooked; /* after the main hooks a loadout screen may be up already */
     for (uint32_t i = 0; i < sizeof loadoutHooks / sizeof loadoutHooks[0]; i++)
-        if (hf->hook(mod, game + loadoutHooks[i].rva, loadoutHooks[i].detour, loadoutHooks[i].original) != 0)
+        if (hfApi->hook(mod, hfGame + loadoutHooks[i].rva, loadoutHooks[i].detour, loadoutHooks[i].original) != 0)
         {
-            hf->log(mod, "a loadout screen hook was refused (the log says why): 4 slots from now on");
-            g_loadoutCode = 0;
-            g_slots = kGameSlots;
-            g_extra = 0;
+            hfApi->log(mod, "a loadout screen hook was refused (the log says why): 4 slots from now on");
+            loadoutCode = 0;
+            slots = game::kGameSlots;
+            extra = 0;
             return;
         }
-    g_loadoutHooked = 1;
-    if (g_lateHooks && g_ticking) startWheel(); /* for the count control */
-    if (g_lateHooks)
-        hf->log(mod, "loadout screen hooks in after %u ms (the count went above 4); a loadout screen up now gets its "
+    loadoutHooked = 1;
+    if (lateHooks && ticking) wheel::start(); /* for the count control */
+    if (lateHooks)
+        hfApi->log(mod, "loadout screen hooks in after %u ms (the count went above 4); a loadout screen up now gets its "
                 "extra slots the next time it opens", static_cast<unsigned>(GetTickCount64() - started));
 }
 
@@ -64,60 +111,60 @@ void installLoadoutHooks(HfMod* mod)
  * None of these is needed before the ship: the loadout screen, ready-up and the mission come after it. */
 void installHooks(HfMod* mod)
 {
-    g_hookTried = 1;
+    hookTried = 1;
     ULONGLONG started = GetTickCount64();
     /* The guards on the game's limit of 16 and the pages first, then, with extra slots, the loadout screen's. */
     static const struct { uint32_t rva; void* detour; void** original; } hooks[] = {
-        { kRvaAugment, reinterpret_cast<void*>(augmentHook), reinterpret_cast<void**>(&g_augment) },
-        { kRvaReset, reinterpret_cast<void*>(resetHook), reinterpret_cast<void**>(&g_reset) },
-        { kRvaLoadAssets, reinterpret_cast<void*>(loadAssetsHook), reinterpret_cast<void**>(&g_loadAssets) },
-        { kRvaActivate, reinterpret_cast<void*>(activateHook), reinterpret_cast<void**>(&g_activate) },
-        { kRvaListOpen, reinterpret_cast<void*>(listOpenHook), reinterpret_cast<void**>(&g_listOpen) },
-        { kRvaCopyLoadout, reinterpret_cast<void*>(copyLoadoutHook), reinterpret_cast<void**>(&g_copyLoadout) },
+        { rva::kAugment, reinterpret_cast<void*>(pages::augmentHook), reinterpret_cast<void**>(&original::augment) },
+        { rva::kReset, reinterpret_cast<void*>(pages::resetHook), reinterpret_cast<void**>(&original::reset) },
+        { rva::kLoadAssets, reinterpret_cast<void*>(pages::loadAssetsHook), reinterpret_cast<void**>(&original::loadAssets) },
+        { rva::kActivate, reinterpret_cast<void*>(hand::activateHook), reinterpret_cast<void**>(&original::activate) },
+        { rva::kListOpen, reinterpret_cast<void*>(pages::listOpenHook), reinterpret_cast<void**>(&original::listOpen) },
+        { rva::kCopyLoadout, reinterpret_cast<void*>(pages::copyLoadoutHook), reinterpret_cast<void**>(&original::copyLoadout) },
     };
     for (uint32_t i = 0; i < sizeof hooks / sizeof hooks[0]; i++)
-        if (hf->hook(mod, game + hooks[i].rva, hooks[i].detour, hooks[i].original) != 0) return; /* the log says why */
-    if (g_extra != 0) installLoadoutHooks(mod);
-    g_labelOk = g_labelCode &&
-                 hf->hook(mod, game + kRvaListUpdate, reinterpret_cast<void*>(listUpdateHook),
-                          reinterpret_cast<void**>(&g_listUpdate)) == 0;
-    int eagles = g_eagleCode;
+        if (hfApi->hook(mod, hfGame + hooks[i].rva, hooks[i].detour, hooks[i].original) != 0) return; /* the log says why */
+    if (extra != 0) installLoadoutHooks(mod);
+    labelOk = labelCode &&
+                 hfApi->hook(mod, hfGame + rva::kListUpdate, reinterpret_cast<void*>(label::listUpdateHook),
+                          reinterpret_cast<void**>(&original::listUpdate)) == 0;
+    int eagles = eagleCode;
     if (eagles)
     {
         static const struct { uint32_t rva; void* detour; void** original; } eagleHooks[] = {
-            { kRvaCooldown, reinterpret_cast<void*>(cooldownHook), reinterpret_cast<void**>(&g_cooldown) },
-            { kRvaCooldownSystems, reinterpret_cast<void*>(cooldownSystemsHook),
-              reinterpret_cast<void**>(&g_cooldownSystems) },
-            { kRvaEaglesSpent, reinterpret_cast<void*>(eaglesSpentHook), reinterpret_cast<void**>(&g_eaglesSpent) },
-            { kRvaEaglesUsed, reinterpret_cast<void*>(eaglesUsedHook), reinterpret_cast<void**>(&g_eaglesUsed) },
+            { rva::kCooldown, reinterpret_cast<void*>(eagles::cooldownHook), reinterpret_cast<void**>(&original::cooldown) },
+            { rva::kCooldownSystems, reinterpret_cast<void*>(eagles::cooldownSystemsHook),
+              reinterpret_cast<void**>(&original::cooldownSystems) },
+            { rva::kEaglesSpent, reinterpret_cast<void*>(eagles::eaglesSpentHook), reinterpret_cast<void**>(&original::eaglesSpent) },
+            { rva::kEaglesUsed, reinterpret_cast<void*>(eagles::eaglesUsedHook), reinterpret_cast<void**>(&original::eaglesUsed) },
         };
         for (uint32_t i = 0; i < sizeof eagleHooks / sizeof eagleHooks[0] && eagles; i++)
-            if (hf->hook(mod, game + eagleHooks[i].rva, eagleHooks[i].detour, eagleHooks[i].original) != 0)
-                eagles = 0; /* the hooks already made stay, and do nothing without g_eaglesOk */
-        g_eaglesOk = eagles;
+            if (hfApi->hook(mod, hfGame + eagleHooks[i].rva, eagleHooks[i].detour, eagleHooks[i].original) != 0)
+                eagles = 0; /* the hooks already made stay, and do nothing without globals::eaglesOk */
+        eaglesOk = eagles;
     }
     /* following a stratagem in hand reads the in-hand records the Eagles' code finds, and writes their row */
-    g_followOk = g_eaglesOk && g_followCode;
-    if (!g_followOk && !g_pageLock)
-        hf->log(mod, "page_lock = off, but the pages can't follow a stratagem in hand here: they are locked while one is "
+    followOk = eaglesOk && followCode;
+    if (!followOk && !pageLock)
+        hfApi->log(mod, "page_lock = off, but the pages can't follow a stratagem in hand here: they are locked while one is "
                 "in hand or being called in");
-    int ball = g_followOk && g_ballCode &&
-               hf->hook(mod, game + kRvaBallEnded, reinterpret_cast<void*>(ballEndedHook),
-                        reinterpret_cast<void**>(&g_ballEnded)) == 0;
+    int ball = followOk && ballCode &&
+               hfApi->hook(mod, hfGame + rva::kBallEnded, reinterpret_cast<void*>(hand::ballEndedHook),
+                        reinterpret_cast<void**>(&original::ballEnded)) == 0;
     /* parking asks in the label's hook and tells a loadout's stratagems by the Eagles' table */
-    g_parkOk = g_labelOk && g_eaglesOk && g_parkCode;
-    if (g_parkOk) g_available = reinterpret_cast<AvailableFn>(game + kRvaAvailable);
-    if (g_ticking) startWheel(); /* with page_wheel off there is no thread until it is turned on */
-    g_hooked = 1;
-    hf->log(mod, "ready (hooks in after %u ms): %u stratagem slots%s, fold strip %s, page label %s, Eagles across pages "
+    parkOk = labelOk && eaglesOk && parkCode;
+    if (parkOk) game::available = reinterpret_cast<AvailableFn>(hfGame + rva::kAvailable);
+    if (ticking) wheel::start(); /* with page_wheel off there is no thread until it is turned on */
+    hooked = 1;
+    hfApi->log(mod, "ready (hooks in after %u ms): %u stratagem slots%s, fold strip %s, page label %s, Eagles across pages "
             "%s, mouse wheel %s, parking %s, pages %s, thrown stratagem's end %s",
-            static_cast<unsigned>(GetTickCount64() - started), g_slots,
-            g_extra == 0 ? " (the game's loadout screen until the count goes above 4; pages for what other mods add)" :
-            !g_loadoutHooked ? " (loadout screen hooks refused: the game's)" : "",
-            !g_foldOn ? "off" : g_frameOn ? "on" : "on (no outline)",
-            g_labelOk ? "on" : "off",
-            g_eaglesOk ? "on" : "off", g_wheelThread != nullptr ? "on" : "off", g_parkOk ? "on" : "off",
-            following() ? "follow a stratagem in hand" : "locked while a stratagem is in hand or being called in",
+            static_cast<unsigned>(GetTickCount64() - started), slots,
+            extra == 0 ? " (the game's loadout screen until the count goes above 4; pages for what other mods add)" :
+            !loadoutHooked ? " (loadout screen hooks refused: the game's)" : "",
+            !foldOn ? "off" : frameOn ? "on" : "on (no outline)",
+            labelOk ? "on" : "off",
+            eaglesOk ? "on" : "off", wheelThread != nullptr ? "on" : "off", parkOk ? "on" : "off",
+            hand::following() ? "follow a stratagem in hand" : "locked while a stratagem is in hand or being called in",
             ball ? "hooked" : "not hooked");
 }
 
@@ -126,127 +173,129 @@ void installHooks(HfMod* mod)
 static void gameLoaded(HfMod* mod, HfEvent event, void* user)
 {
     (void)event; (void)user;
-    game = hf->module_base("game.dll", nullptr);
-    if (game == 0) return;
-    for (uint32_t i = 0; i < kCodeCount; i++)
-        if (!hf->code_matches(game + kCode[i].rva, kCode[i].pattern))
+    hfGame = hfApi->module_base("game.dll", nullptr);
+    if (hfGame == 0) return;
+    for (uint32_t i = 0; i < game::kCodeCount; i++)
+        if (!hfApi->code_matches(hfGame + game::kCode[i].rva, game::kCode[i].pattern))
         {
-            hf->log(mod, "the game's %s (0x%X) is not the code this mod knows (another game build?); nothing changed",
-                    kCode[i].name, kCode[i].rva);
+            hfApi->log(mod, "the game's %s (0x%X) is not the code this mod knows (another game build?); nothing changed",
+                    game::kCode[i].name, game::kCode[i].rva);
             return;
         }
     /* the loadout screen's code is checked whatever the count, as it may go above 4 later */
-    g_loadoutCode = 1;
-    for (uint32_t i = 0; i < kLoadoutCodeCount && g_loadoutCode; i++)
-        if (!hf->code_matches(game + kLoadoutCode[i].rva, kLoadoutCode[i].pattern))
+    loadoutCode = 1;
+    for (uint32_t i = 0; i < game::kLoadoutCodeCount && loadoutCode; i++)
+        if (!hfApi->code_matches(hfGame + game::kLoadoutCode[i].rva, game::kLoadoutCode[i].pattern))
         {
-            hf->log(mod, "the game's %s (0x%X) is not the code this mod knows (another game build?): the loadout screen "
-                    "stays the game's, with 4 slots; the pages still work", kLoadoutCode[i].name, kLoadoutCode[i].rva);
-            g_loadoutCode = 0;
+            hfApi->log(mod, "the game's %s (0x%X) is not the code this mod knows (another game build?): the loadout screen "
+                    "stays the game's, with 4 slots; the pages still work", game::kLoadoutCode[i].name, game::kLoadoutCode[i].rva);
+            loadoutCode = 0;
         }
-    if (g_loadoutCode && hf->code_matches(game + kRvaCommitBroadcast, kCommitBroadcastCode))
-        commitBroadcast = reinterpret_cast<CommitBroadcastFn>(game + kRvaCommitBroadcast);
-    else if (g_loadoutCode)
-        hf->log(mod, "the game's card commit (0x%X) is not the code this mod knows: a lower count cuts a loadout down at "
-                "the player's next pick", kRvaCommitBroadcast);
-    g_codeChecked = 1;
-    if (!g_loadoutCode && g_extra != 0) g_slots = kGameSlots, g_extra = 0; /* applySettings keeps it so */
-    widgetInit = reinterpret_cast<WidgetInitFn>(game + kRvaWidgetInit);
-    widgetSetType = reinterpret_cast<WidgetSetTypeFn>(game + kRvaWidgetSetType);
-    nodeSetPosition = reinterpret_cast<NodeVec2Fn>(game + kRvaNodeSetPosition);
-    nodeSetPivot = reinterpret_cast<NodeVec2Fn>(game + kRvaNodeSetPivot);
-    nodeSetAnchor = reinterpret_cast<NodeVec2Fn>(game + kRvaNodeSetAnchor);
-    nodeAddChild = reinterpret_cast<NodeAddChildFn>(game + kRvaNodeAddChild);
-    nodeSetSize = reinterpret_cast<NodeVec2Fn>(game + kRvaNodeSetSize);
-    specialMode = reinterpret_cast<SpecialModeFn>(game + kRvaSpecialMode);
-    stableToType = reinterpret_cast<StableToTypeFn>(game + kRvaStableToType);
-    playSound = reinterpret_cast<PlaySoundFn>(game + kRvaPlaySound);
-    inputIndex = reinterpret_cast<InputIndexFn>(game + kRvaInputIndex);
-    navDir = reinterpret_cast<NavDirFn>(game + kRvaNavDir);
-    cursorOver = reinterpret_cast<CursorOverFn>(game + kRvaCursorOver);
-    applyState = reinterpret_cast<ApplyStateFn>(game + kRvaApplyState);
-    isHovered = reinterpret_cast<IsHoveredFn>(game + kRvaIsHovered);
+    if (loadoutCode && hfApi->code_matches(hfGame + rva::kCommitBroadcast, game::kCommitBroadcastCode))
+        game::commitBroadcast = reinterpret_cast<CommitBroadcastFn>(hfGame + rva::kCommitBroadcast);
+    else if (loadoutCode)
+        hfApi->log(mod, "the game's card commit (0x%X) is not the code this mod knows: a lower count cuts a loadout down at "
+                "the player's next pick", rva::kCommitBroadcast);
+    codeChecked = 1;
+    if (!loadoutCode && extra != 0) slots = game::kGameSlots, extra = 0; /* settings::enforce keeps it so */
+    game::widgetInit = reinterpret_cast<WidgetInitFn>(hfGame + rva::kWidgetInit);
+    game::widgetSetType = reinterpret_cast<WidgetSetTypeFn>(hfGame + rva::kWidgetSetType);
+    game::nodeSetPosition = reinterpret_cast<NodeVec2Fn>(hfGame + rva::kNodeSetPosition);
+    game::nodeSetPivot = reinterpret_cast<NodeVec2Fn>(hfGame + rva::kNodeSetPivot);
+    game::nodeSetAnchor = reinterpret_cast<NodeVec2Fn>(hfGame + rva::kNodeSetAnchor);
+    game::nodeAddChild = reinterpret_cast<NodeAddChildFn>(hfGame + rva::kNodeAddChild);
+    game::nodeSetSize = reinterpret_cast<NodeVec2Fn>(hfGame + rva::kNodeSetSize);
+    game::specialMode = reinterpret_cast<SpecialModeFn>(hfGame + rva::kSpecialMode);
+    game::stableToType = reinterpret_cast<StableToTypeFn>(hfGame + rva::kStableToType);
+    game::playSound = reinterpret_cast<PlaySoundFn>(hfGame + rva::kPlaySound);
+    game::inputIndex = reinterpret_cast<InputIndexFn>(hfGame + rva::kInputIndex);
+    game::navDir = reinterpret_cast<NavDirFn>(hfGame + rva::kNavDir);
+    game::cursorOver = reinterpret_cast<CursorOverFn>(hfGame + rva::kCursorOver);
+    game::applyState = reinterpret_cast<ApplyStateFn>(hfGame + rva::kApplyState);
+    game::isHovered = reinterpret_cast<IsHoveredFn>(hfGame + rva::kIsHovered);
 
-    g_labelCode = 1;
-    for (uint32_t i = 0; i < kLabelCodeCount && g_labelCode; i++)
-        if (!hf->code_matches(game + kLabelCode[i].rva, kLabelCode[i].pattern))
+    labelCode = 1;
+    for (uint32_t i = 0; i < game::kLabelCodeCount && labelCode; i++)
+        if (!hfApi->code_matches(hfGame + game::kLabelCode[i].rva, game::kLabelCode[i].pattern))
         {
-            hf->log(mod, "the game's %s (0x%X) is not the code this mod knows: no page label (the pages still work)",
-                    kLabelCode[i].name, kLabelCode[i].rva);
-            g_labelCode = 0;
+            hfApi->log(mod, "the game's %s (0x%X) is not the code this mod knows: no page label (the pages still work)",
+                    game::kLabelCode[i].name, game::kLabelCode[i].rva);
+            labelCode = 0;
         }
-    if (g_labelCode)
+    if (labelCode)
     {
-        textInit = reinterpret_cast<NodeFn>(game + kRvaTextInit);
-        textFont = reinterpret_cast<TextFontFn>(game + kRvaTextFont);
-        nodeLayout = reinterpret_cast<NodeFn>(game + kRvaNodeLayout);
-        textChanged = reinterpret_cast<NodeFn>(game + kRvaTextChanged);
-        textRelease = reinterpret_cast<TextReleaseFn>(game + kRvaTextRelease);
-        nodeSetLayer = reinterpret_cast<NodeSetLayerFn>(game + kRvaNodeSetLayer);
-        nodeSetAlpha = reinterpret_cast<NodeSetAlphaFn>(game + kRvaNodeSetAlpha);
-        nodeSetColor = reinterpret_cast<NodeSetColorFn>(game + kRvaNodeSetColor);
-        nodeSetVisible = reinterpret_cast<NodeSetVisibleFn>(game + kRvaNodeSetVisible);
+        game::textInit = reinterpret_cast<NodeFn>(hfGame + rva::kTextInit);
+        game::textFont = reinterpret_cast<TextFontFn>(hfGame + rva::kTextFont);
+        game::nodeLayout = reinterpret_cast<NodeFn>(hfGame + rva::kNodeLayout);
+        game::textChanged = reinterpret_cast<NodeFn>(hfGame + rva::kTextChanged);
+        game::textRelease = reinterpret_cast<TextReleaseFn>(hfGame + rva::kTextRelease);
+        game::nodeSetLayer = reinterpret_cast<NodeSetLayerFn>(hfGame + rva::kNodeSetLayer);
+        game::nodeSetAlpha = reinterpret_cast<NodeSetAlphaFn>(hfGame + rva::kNodeSetAlpha);
+        game::nodeSetColor = reinterpret_cast<NodeSetColorFn>(hfGame + rva::kNodeSetColor);
+        game::nodeSetVisible = reinterpret_cast<NodeSetVisibleFn>(hfGame + rva::kNodeSetVisible);
     }
     /* the fold strip is a box and a rectangle of the game's own, and a text node like the label's */
-    g_foldOn = g_labelCode && hf->code_matches(game + kRvaNodeInit, kNodeInitCode);
-    if (!g_foldOn)
-        hf->log(mod, "the game's %s is not the code this mod knows: no fold strip, the loadout card shows every row",
-                g_labelCode ? "node init (0x1446840)" : "text code");
-    nodeInit = reinterpret_cast<NodeInitFn>(game + kRvaNodeInit);
-    g_frameOn = g_foldOn && hf->code_matches(game + kRvaFrameInit, kFrameInitCode) &&
-                 hf->code_matches(game + kRvaFrameLayout, kFrameLayoutCode);
-    if (g_foldOn && !g_frameOn)
-        hf->log(mod, "the game's frame code (0x17909F0, 0x1791380) is not the code this mod knows: the fold strip has "
+    foldOn = labelCode && hfApi->code_matches(hfGame + rva::kNodeInit, game::kNodeInitCode);
+    if (!foldOn)
+        hfApi->log(mod, "the game's %s is not the code this mod knows: no fold strip, the loadout card shows every row",
+                labelCode ? "node init (0x1446840)" : "text code");
+    game::nodeInit = reinterpret_cast<NodeInitFn>(hfGame + rva::kNodeInit);
+    frameOn = foldOn && hfApi->code_matches(hfGame + rva::kFrameInit, game::kFrameInitCode) &&
+                 hfApi->code_matches(hfGame + rva::kFrameLayout, game::kFrameLayoutCode);
+    if (foldOn && !frameOn)
+        hfApi->log(mod, "the game's frame code (0x17909F0, 0x1791380) is not the code this mod knows: the fold strip has "
                 "no outline");
-    frameInit = reinterpret_cast<FrameInitFn>(game + kRvaFrameInit);
-    frameLayout = reinterpret_cast<NodeFn>(game + kRvaFrameLayout);
-    g_eagleCode = 1;
-    for (uint32_t i = 0; i < kEagleCodeCount && g_eagleCode; i++)
-        if (!hf->code_matches(game + kEagleCode[i].rva, kEagleCode[i].pattern))
+    game::frameInit = reinterpret_cast<FrameInitFn>(hfGame + rva::kFrameInit);
+    game::frameLayout = reinterpret_cast<NodeFn>(hfGame + rva::kFrameLayout);
+    eagleCode = 1;
+    for (uint32_t i = 0; i < game::kEagleCodeCount && eagleCode; i++)
+        if (!hfApi->code_matches(hfGame + game::kEagleCode[i].rva, game::kEagleCode[i].pattern))
         {
-            hf->log(mod, "the game's %s (0x%X) is not the code this mod knows: Eagle Rearm reaches only the page shown, "
-                    "and pages change during a call-in", kEagleCode[i].name, kEagleCode[i].rva);
-            g_eagleCode = 0;
+            hfApi->log(mod, "the game's %s (0x%X) is not the code this mod knows: Eagle Rearm reaches only the page shown, "
+                    "and pages change during a call-in", game::kEagleCode[i].name, game::kEagleCode[i].rva);
+            eagleCode = 0;
         }
-    g_followCode = g_eagleCode;
-    for (uint32_t i = 0; i < kHandCodeCount && g_followCode; i++)
-        if (!hf->code_matches(game + kHandCode[i].rva, kHandCode[i].pattern))
+    followCode = eagleCode;
+    for (uint32_t i = 0; i < game::kHandCodeCount && followCode; i++)
+        if (!hfApi->code_matches(hfGame + game::kHandCode[i].rva, game::kHandCode[i].pattern))
         {
-            hf->log(mod, "the game's %s (0x%X) is not the code this mod knows: pages can't change while a stratagem is in "
-                    "hand or being called in", kHandCode[i].name, kHandCode[i].rva);
-            g_followCode = 0;
+            hfApi->log(mod, "the game's %s (0x%X) is not the code this mod knows: pages can't change while a stratagem is in "
+                    "hand or being called in", game::kHandCode[i].name, game::kHandCode[i].rva);
+            followCode = 0;
         }
-    g_ballCode = g_followCode;
-    if (g_ballCode && !hf->code_matches(game + kRvaBallEnded, kBallEndedCode))
+    ballCode = followCode;
+    if (ballCode && !hfApi->code_matches(hfGame + rva::kBallEnded, game::kBallEndedCode))
     {
-        hf->log(mod, "the game's thrown stratagem's end (0x%X) is not the code this mod knows: one that ends without an "
-                "activation after a page change marks another row for 2 s", kRvaBallEnded);
-        g_ballCode = 0;
+        hfApi->log(mod, "the game's thrown stratagem's end (0x%X) is not the code this mod knows: one that ends without an "
+                "activation after a page change marks another row for 2 s", rva::kBallEnded);
+        ballCode = 0;
     }
-    g_parkCode = g_labelCode && g_eagleCode;
-    for (uint32_t i = 0; i < kParkCodeCount && g_parkCode; i++)
-        if (!hf->code_matches(game + kParkCode[i].rva, kParkCode[i].pattern))
+    parkCode = labelCode && eagleCode;
+    for (uint32_t i = 0; i < game::kParkCodeCount && parkCode; i++)
+        if (!hfApi->code_matches(hfGame + game::kParkCode[i].rva, game::kParkCode[i].pattern))
         {
-            hf->log(mod, "the game's %s (0x%X) is not the code this mod knows: a mission's objective stratagems all stay "
-                    "in the list", kParkCode[i].name, kParkCode[i].rva);
-            g_parkCode = 0;
+            hfApi->log(mod, "the game's %s (0x%X) is not the code this mod knows: a mission's objective stratagems all stay "
+                    "in the list", game::kParkCode[i].name, game::kParkCode[i].rva);
+            parkCode = 0;
         }
     if (!hmk::onTick(gameTick))
     {
-        hf->log(mod, "no game-thread update (HellForge too old?): the page keys do nothing; pages still change for a "
+        hfApi->log(mod, "no game-thread update (HellForge too old?): the page keys do nothing; pages still change for a "
                 "stratagem in hand. The hooks go in now");
         installHooks(mod);
         return;
     }
-    g_ticking = 1;
-    hf->log(mod, "the game's code is the one this mod knows; its hooks go in when the game first reaches the ship");
+    ticking = 1;
+    hfApi->log(mod, "the game's code is the one this mod knows; its hooks go in when the game first reaches the ship");
 }
+
+} // namespace entry
 
 /* The mod is taken out of the running game or replaced. Stops the wheel's thread, which the API doesn't know about. */
 extern "C" HF_MOD_EXPORT int hellforge_mod_unload(const HfApi* api, HfMod* mod, uint32_t reason)
 {
     (void)api; (void)mod; (void)reason;
-    stopWheel();
+    wheel::stop();
     return 0;
 }
 
@@ -254,25 +303,23 @@ extern "C" HF_MOD_EXPORT int hellforge_mod_init(const HfApi* api, HfMod* mod)
 {
     hmk::start(api, mod);
     if (api->version < 13) return 1; /* code_matches needs 13 */
-    hf = api;
-    self = mod;
-    loadSettings();
-    applySettings(1);
-    if (g_extra == 0) hf->log(mod, "slots = 4: the game's loadout screen; pages only for what other mods add");
-    if (api->on(mod, HF_EVENT_GAME_LOADED, gameLoaded, nullptr) != 0) return 1; /* on: 0 on success */
-    /* other players' cards (remoteCards) and the host's settings need the mod channel, which is SDK 16. Done whatever
+    hfApi = api;
+    hfMod = mod;
+    settings::load();
+    settings::enforce(1);
+    if (extra == 0) hfApi->log(mod, "slots = 4: the game's loadout screen; pages only for what other mods add");
+    if (api->on(mod, HF_EVENT_GAME_LOADED, entry::gameLoaded, nullptr) != 0) return 1; /* on: 0 on success */
+    /* other players' cards (remote::sync) and the host's settings need the mod channel, which is SDK 16. Done whatever
      * the count, as a player at 4 may follow a host above it. */
     if (HMK_HAS(send))
     {
-        g_canSend = api->subscribe(mod, HF_ON_MESSAGE, onMessage, nullptr, 0) == 1;
-        if (!g_canSend) hf->log(mod, "no messages from the other players: their cards show only their first 4");
+        canSend = api->subscribe(mod, HF_ON_MESSAGE, remote::onMessage, nullptr, 0) == 1;
+        if (!canSend) hfApi->log(mod, "no messages from the other players: their cards show only their first 4");
     }
-    g_canShare = HMK_HAS(share_get);
-    if (!g_canShare) hf->log(mod, "no shared table (HellForge too old?): in co-op each player keeps their own settings");
-    addMenu(api, mod);
-    menuPublish(); /* what the menu shows until the first game update */
-    g_started = 1; /* the exports answer from here on */
+    canShare = HMK_HAS(share_get);
+    if (!canShare) hfApi->log(mod, "no shared table (HellForge too old?): in co-op each player keeps their own settings");
+    menu::add(api, mod);
+    menu::publish(); /* what the menu shows until the first game update */
+    started = 1; /* the exports answer from here on */
     return 0;
 }
-
-} // namespace mss

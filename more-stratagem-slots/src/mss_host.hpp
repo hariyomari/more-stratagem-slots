@@ -1,17 +1,27 @@
 #pragma once
 #include "mss.hpp"
 
-namespace mss
+namespace host
 {
 
 constexpr uint32_t kSyncEveryMs = 250u;
 
-extern int g_canShare;
-extern int g_hostOn;
-extern uint32_t g_hostSlots;
-extern int g_hostLock;
-extern uint32_t g_role;
+} // namespace host
 
-void syncHost();
+namespace globals
+{
 
-} // namespace mss
+extern int canShare;
+extern int hostOn;
+extern uint32_t hostSlots;
+extern int hostLock;
+extern uint32_t role;
+
+} // namespace globals
+
+namespace host
+{
+
+void sync();
+
+} // namespace host

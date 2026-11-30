@@ -5,7 +5,12 @@
 #include "mss_mi_label.hpp"
 #include "mss_apply.hpp"
 
-namespace mss
+using globals::foldOn;
+using globals::foldSet;
+using globals::frameOn;
+using panels::Panel;
+
+namespace globals
 {
 
 /* A loadout of collapse_rows rows or more (2 by default, so more than 8 slots) has a strip under its slots unless
@@ -17,103 +22,113 @@ namespace mss
  * each build of the loadout screen. LoadoutCard_BuildPanel runs once for each card of each screen (two visits in one
  * session built the cards twice, at new addresses), and it is the only code that zeroes the panel's shown loadout.
  * A panel is laid out in the hooks that are given it (syncFold), never from the table, as an entry outlives it.
- * The rows open and close over kFoldSeconds unless collapse_animate is off. syncFold moves foldPos towards the fold
+ * The rows open and close over game::kFoldSeconds unless collapse_animate is off. syncFold moves foldPos towards the fold
  * every frame until it is there (the card's update calls the hover hook every frame). The game has tweens of its own
  * for a node's place, size and alpha, but a tween holds its node until it ends, and the extra slots are not the
  * game's to tear down.
  * Research: research/loadout-fold-findings.md. */
 
-uint8_t* g_commitCard; /* the local card to commit again at its next hover (see "the count's changes on the
+uint8_t* commitCard; /* the local card to commit again at its next hover (see "the count's changes on the
                        * local card") */
 
-/* On the local player's card, outside the picker. Not while joined, as the host's count is everyone's. */
-int isCtlShown(const Panel* p)
+} // namespace globals
+
+namespace control
 {
-    return p->ctlOk && p->panel[kPanelExpanded] && p->pickRow < 0 && !countHidden();
+
+/* On the local player's card, outside the picker. Not while joined, as the host's count is everyone's. */
+int isShown(const Panel* p)
+{
+    return p->ctlOk && p->panel[game::kPanelExpanded] && p->pickRow < 0 && !settings::countHidden();
 }
+
+} // namespace control
+
+namespace strip
+{
 
 /* The frame's colours are a slot widget's own, plain, hovered and focused, and so is how thick it is
  * (SlotWidget_ApplyState, which lays the frame out again after it too). The text takes the same colours. */
-void stripDraw(Panel* p)
+void draw(Panel* p)
 {
     if (!p->stripOk) return;
     char text[24];
     wsprintfA(text, isFolded(p) ? "SHOW [+%u]" : "HIDE [-%u]", p->extra);
-    labelText(p->strip + kStripText, text);
+    label::setText(p->strip + game::kStripText, text);
     int look = p->stripFocus ? 2 : p->stripHover ? 1 : 0;
     if (look == p->stripLook) return;
     p->stripLook = look;
     static const float kText[3][3] = { { 0.694f, 0.694f, 0.694f }, { 1.0f, 1.0f, 1.0f }, { 1.0f, 0.914f, 0.0f } };
     static const float kFill[3][3] = { { 0.141f, 0.141f, 0.141f }, { 0.2f, 0.2f, 0.2f }, { 0.2f, 0.2f, 0.2f } };
     static const float kFrame[3][3] = { { 0.4f, 0.4f, 0.4f }, { 1.0f, 1.0f, 1.0f }, { 1.0f, 0.914f, 0.0f } };
-    nodeSetColor(p->strip + kStripText, kText[look]);
-    nodeSetColor(p->strip + kStripFill, kFill[look]);
-    if (g_frameOn)
+    game::nodeSetColor(p->strip + game::kStripText, kText[look]);
+    game::nodeSetColor(p->strip + game::kStripFill, kFill[look]);
+    if (frameOn)
     {
-        uint8_t* frame = p->strip + kStripFrame;
+        uint8_t* frame = p->strip + game::kStripFrame;
         float thick = look ? 3.0f : 2.0f;
-        nodeSetColor(frame, kFrame[look]);
-        memcpy(frame + kFrameThickness, &thick, 4);
-        frameLayout(frame);
+        game::nodeSetColor(frame, kFrame[look]);
+        memcpy(frame + game::kFrameThickness, &thick, 4);
+        game::frameLayout(frame);
     }
 }
 
 /* Its nodes must have taken the UI context of the game's slots (the text's font comes from it). Without it the panel
  * has no strip and shows every row. Whether a panel gets one is set by the collapse setting at its build. */
-void buildStrip(Panel* p, uint64_t want, const char* how)
+void build(Panel* p, uint64_t want, const char* how)
 {
     p->stripBuilt = p->stripOk = p->stripFocus = p->stripHover = 0;
     p->stripLook = -1;
-    if (!g_foldOn || !g_foldSet) return;
-    uint8_t *box = p->strip, *fill = box + kStripFill, *text = box + kStripText, *frame = box + kStripFrame;
-    memset(box, 0, kStripBytes);
-    nodeInit(box, kNodeKindBox);
-    nodeInit(fill, kNodeKindFill);
-    put32(fill + kFillImage, 0xFFFFFFFFu);
-    textInit(text);
-    if (g_frameOn) frameInit(frame, kLayerCardFrame);
-    if (get64(box + kNodeContext) != want || get64(fill + kNodeContext) != want || get64(text + kNodeContext) != want ||
-        (g_frameOn && get64(frame + kNodeContext) != want)) /* (the frame's images are made in the same call) */
+    if (!foldOn || !foldSet) return;
+    uint8_t *box = p->strip, *fill = box + game::kStripFill, *text = box + game::kStripText, *frame = box + game::kStripFrame;
+    memset(box, 0, game::kStripBytes);
+    game::nodeInit(box, game::kNodeKindBox);
+    game::nodeInit(fill, game::kNodeKindFill);
+    game::put32(fill + game::kFillImage, 0xFFFFFFFFu);
+    game::textInit(text);
+    if (frameOn) game::frameInit(frame, game::kLayerCardFrame);
+    if (game::get64(box + game::kNodeContext) != want || game::get64(fill + game::kNodeContext) != want || game::get64(text + game::kNodeContext) != want ||
+        (frameOn && game::get64(frame + game::kNodeContext) != want)) /* (the frame's images are made in the same call) */
     {
-        LOG_ONCE(kLogBuild, "panel %p (%s): the fold strip got UI context %llx, the game's slots have %llx; no strip, "
+        LOG_ONCE(logs::kBuild, "panel %p (%s): the fold strip got UI context %llx, the game's slots have %llx; no strip, "
                  "every row shows", static_cast<void*>(p->panel), how,
-                 static_cast<unsigned long long>(get64(box + kNodeContext)), static_cast<unsigned long long>(want));
+                 static_cast<unsigned long long>(game::get64(box + game::kNodeContext)), static_cast<unsigned long long>(want));
         return;
     }
-    nodeSetSize(box, vec2(kStripWidth, kStripHeight));
-    nodeSetPivot(box, 0);
-    nodeSetAnchor(box, 0);
-    nodeSetSize(fill, vec2(kStripFillWidth, kStripFillHeight));
-    nodeSetPosition(fill, vec2(kSlotInset, kSlotInset));
-    nodeSetAlpha(fill, 1.0f);
-    nodeSetLayer(fill, kLayerCardFill);
-    nodeAddChild(box, fill, 0);
-    if (g_frameOn)
+    game::nodeSetSize(box, game::vec2(game::kStripWidth, game::kStripHeight));
+    game::nodeSetPivot(box, 0);
+    game::nodeSetAnchor(box, 0);
+    game::nodeSetSize(fill, game::vec2(game::kStripFillWidth, game::kStripFillHeight));
+    game::nodeSetPosition(fill, game::vec2(game::kSlotInset, game::kSlotInset));
+    game::nodeSetAlpha(fill, 1.0f);
+    game::nodeSetLayer(fill, game::kLayerCardFill);
+    game::nodeAddChild(box, fill, 0);
+    if (frameOn)
     {
         /* its lines and its sides' gap before its size, then its layout, as SlotWidget_ApplyState does it */
-        float thick = 2.0f, gap = kStripSideGap;
-        memcpy(frame + kFrameThickness, &thick, 4);
-        memcpy(frame + kFrameSideGap, &gap, 4);
-        nodeSetSize(frame, vec2(kStripWidth, kStripHeight));
-        nodeSetAlpha(frame, 1.0f);
-        nodeAddChild(box, frame, 0);
-        frameLayout(frame);
+        float thick = 2.0f, gap = game::kStripSideGap;
+        memcpy(frame + game::kFrameThickness, &thick, 4);
+        memcpy(frame + game::kFrameSideGap, &gap, 4);
+        game::nodeSetSize(frame, game::vec2(game::kStripWidth, game::kStripHeight));
+        game::nodeSetAlpha(frame, 1.0f);
+        game::nodeAddChild(box, frame, 0);
+        game::frameLayout(frame);
     }
-    textFont(text, kTextStyleRow, 1, 1, 1.0f, 0);
-    nodeSetPivot(text, vec2(0.5f, 0.5f));
-    nodeSetAnchor(text, vec2(0.5f, 0.5f));
-    nodeSetAlpha(text, 1.0f);
-    nodeSetLayer(text, kLayerCardText);
-    nodeAddChild(box, text, 0);
-    nodeAddChild(p->panel, box, 0); /* placed by placeSlots */
+    game::textFont(text, game::kTextStyleRow, 1, 1, 1.0f, 0);
+    game::nodeSetPivot(text, game::vec2(0.5f, 0.5f));
+    game::nodeSetAnchor(text, game::vec2(0.5f, 0.5f));
+    game::nodeSetAlpha(text, 1.0f);
+    game::nodeSetLayer(text, game::kLayerCardText);
+    game::nodeAddChild(box, text, 0);
+    game::nodeAddChild(p->panel, box, 0); /* placed by panels::placeSlots */
     p->stripBuilt = 1;
-    p->stripOk = stripWanted(p);
+    p->stripOk = wanted(p);
     p->stripPos = p->stripOk ? 1.0f : 0.0f;
     p->stripTick = 0;
-    stripDraw(p);
-    LOG_ONCE(kLogFold, "panel %p (%s): fold strip linked, %s%s", static_cast<void*>(p->panel), how,
+    draw(p);
+    LOG_ONCE(logs::kFold, "panel %p (%s): fold strip linked, %s%s", static_cast<void*>(p->panel), how,
              p->folded ? "folded" : "unfolded",
              p->stripOk ? "" : " (not in use at this count)");
 }
 
-} // namespace mss
+} // namespace strip

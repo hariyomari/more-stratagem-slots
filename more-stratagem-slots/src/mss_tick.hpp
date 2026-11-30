@@ -1,12 +1,17 @@
 #pragma once
 #include "mss.hpp"
 
-namespace mss
+namespace globals
 {
 
-extern int g_hookTried;
-extern int g_hooked;
+extern int hookTried;
+extern int hooked;
+
+} // namespace globals
+
+namespace entry
+{
 
 void gameTick();
 
-} // namespace mss
+} // namespace entry

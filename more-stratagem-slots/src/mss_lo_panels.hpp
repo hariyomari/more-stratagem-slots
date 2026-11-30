@@ -2,10 +2,10 @@
 #include "mss.hpp"
 #include "mss_state.hpp"
 
-namespace mss
+namespace panels
 {
 
-Panel* findPanel(const uint8_t* panel);
-Panel* addPanel(uint8_t* panel);
+Panel* find(const uint8_t* panel);
+Panel* add(uint8_t* panel);
 
-} // namespace mss
+} // namespace panels

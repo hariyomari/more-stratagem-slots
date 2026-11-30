@@ -1,12 +1,17 @@
 #pragma once
 #include "mss.hpp"
 
-namespace mss
+namespace globals
 {
 
-extern int g_labelOk;
+extern int labelOk;
 
-void labelText(uint8_t* node, const char* text);
+} // namespace globals
+
+namespace label
+{
+
+void setText(uint8_t* node, const char* text);
 void listUpdateHook(uint8_t* list, float a, uint32_t b, float c);
 
-} // namespace mss
+} // namespace label

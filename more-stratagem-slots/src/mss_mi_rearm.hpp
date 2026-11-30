@@ -1,10 +1,10 @@
 #pragma once
 #include "mss.hpp"
 
-namespace mss
+namespace rearm
 {
 
-void rearmMark(uint32_t slot);
-void rearmTick();
+void markSpent(uint32_t slot);
+void tick();
 
-} // namespace mss
+} // namespace rearm

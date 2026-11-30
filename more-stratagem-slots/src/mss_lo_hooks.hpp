@@ -1,7 +1,7 @@
 #pragma once
 #include "mss.hpp"
 
-namespace mss
+namespace loadout
 {
 
 uint32_t buildPanelHook(uint8_t* panel);
@@ -16,4 +16,4 @@ uint8_t pickerInputHook(uint8_t* screen, uint64_t input);
 void setSlotHook(uint8_t* card, uint32_t slot, uint32_t stable);
 uint64_t closePickerHook(uint8_t* screen, uint64_t unused);
 
-} // namespace mss
+} // namespace loadout

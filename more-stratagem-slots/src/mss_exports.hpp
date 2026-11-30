@@ -1,10 +1,10 @@
 #pragma once
 #include "mss.hpp"
 
-namespace mss
+namespace globals
 {
 
-extern volatile LONG g_pageRequest;
-extern int g_started;
+extern volatile LONG pageRequest;
+extern int started;
 
-} // namespace mss
+} // namespace globals

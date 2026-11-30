@@ -6,7 +6,22 @@
 #include "mss_mi_label.hpp"
 #include "mss_apply.hpp"
 
-namespace mss
+using globals::ctlClicked;
+using globals::ctlEditSeen;
+using globals::ctlEditing;
+using globals::ctlWheelSteps;
+using globals::ctlWheelUntil;
+using globals::foldOn;
+using globals::frameOn;
+using globals::keyboardOk;
+using globals::slots;
+using globals::typedHead;
+using globals::typedKeys;
+using globals::typedLock;
+using globals::typedTail;
+using panels::Panel;
+
+namespace globals
 {
 
 /* A bar under the strip on the local player's card with "-", the count and "+". A click on - or +, the mouse wheel
@@ -14,19 +29,36 @@ namespace mss
  * (saved, then in force), and every card follows at once (recount). Grey during a mission and at 4 or 20, not there
  * while joined. Mouse only, with the keyboard for typing. Made like the strip, from nodes of the game's own. */
 
-volatile LONG64 g_ctlWheelUntil; /* GetTickCount64: the mouse hook takes the wheel for the bar until then */
-volatile LONG g_ctlWheelSteps;   /* + up, - down */
-volatile LONG g_ctlEditing; /* the count is being typed, so the keyboard hook takes every key */
-volatile LONG64 g_ctlEditSeen; /* GetTickCount64 of the last update that saw it (the hook lets go 250 ms on) */
-static char g_ctlTyped[4]; /* the digits typed so far */
-volatile LONG g_ctlClicked; /* the mouse hook saw a left click (a click elsewhere ends the typing) */
-int g_keyboardOk;           /* the keyboard hook is in (typing needs it) */
+volatile LONG64 ctlWheelUntil; /* GetTickCount64: the mouse hook takes the wheel for the bar until then */
+volatile LONG ctlWheelSteps;   /* + up, - down */
+volatile LONG ctlEditing; /* the count is being typed, so the keyboard hook takes every key */
+volatile LONG64 ctlEditSeen; /* GetTickCount64 of the last update that saw it (the hook lets go 250 ms on) */
+
+} // namespace globals
+
+namespace control
+{
+
+static char ctlTyped[4]; /* the digits typed so far */
+
+} // namespace control
+
+namespace globals
+{
+
+volatile LONG ctlClicked; /* the mouse hook saw a left click (a click elsewhere ends the typing) */
+int keyboardOk;           /* the keyboard hook is in (typing needs it) */
 /* Keys the keyboard hook took while typing. The hook's thread writes the ring, the game thread reads it. */
-SRWLOCK g_typedLock = SRWLOCK_INIT;
-uint32_t g_typedKeys[16], g_typedHead, g_typedTail;
+SRWLOCK typedLock = SRWLOCK_INIT;
+uint32_t typedKeys[16], typedHead, typedTail;
+
+} // namespace globals
+
+namespace control
+{
 
 /* look: 0 plain, 1 hovered, 2 being typed into (yellow), 3 off (grey). */
-static void ctlPartDraw(Panel* p, int part, int look)
+static void drawPart(Panel* p, int part, int look)
 {
     if (look == p->ctlLooks[part]) return;
     p->ctlLooks[part] = look;
@@ -37,206 +69,206 @@ static void ctlPartDraw(Panel* p, int part, int look)
     static const float kFrame[4][3] = { { 0.4f, 0.4f, 0.4f }, { 1.0f, 1.0f, 1.0f }, { 1.0f, 0.914f, 0.0f },
                                         { 0.25f, 0.25f, 0.25f } };
     uint8_t* base = p->ctl + CTL_PART(part);
-    nodeSetColor(base + kCtlPartText, kText[look]);
-    nodeSetColor(base + kCtlPartFill, kFill[look]);
-    if (g_frameOn)
+    game::nodeSetColor(base + game::kCtlPartText, kText[look]);
+    game::nodeSetColor(base + game::kCtlPartFill, kFill[look]);
+    if (frameOn)
     {
-        uint8_t* frame = base + kCtlPartFrame;
+        uint8_t* frame = base + game::kCtlPartFrame;
         float thick = look == 1 || look == 2 ? 3.0f : 2.0f;
-        nodeSetColor(frame, kFrame[look]);
-        memcpy(frame + kFrameThickness, &thick, 4);
-        frameLayout(frame);
+        game::nodeSetColor(frame, kFrame[look]);
+        memcpy(frame + game::kFrameThickness, &thick, 4);
+        game::frameLayout(frame);
     }
 }
 
-void ctlDraw(Panel* p)
+void draw(Panel* p)
 {
     if (!p->ctlOk) return;
     char text[8];
-    if (g_ctlEditing) wsprintfA(text, "%s_", g_ctlTyped);
-    else wsprintfA(text, "%u", g_slots);
-    labelText(p->ctl + CTL_PART(kCtlCountPart) + kCtlPartText, text); /* only when it changed */
-    int locked = countLocked();
-    int minusOn = !locked && g_slots > kGameSlots, plusOn = !locked && g_slots < kMaxSlots;
-    ctlPartDraw(p, kCtlMinusPart, !minusOn ? 3 : p->ctlHover == kCtlMinusPart ? 1 : 0);
-    ctlPartDraw(p, kCtlPlusPart, !plusOn ? 3 : p->ctlHover == kCtlPlusPart ? 1 : 0);
-    ctlPartDraw(p, kCtlCountPart, locked ? 3 : g_ctlEditing ? 2 : p->ctlHover == kCtlCountPart ? 1 : 0);
+    if (ctlEditing) wsprintfA(text, "%s_", ctlTyped);
+    else wsprintfA(text, "%u", slots);
+    label::setText(p->ctl + CTL_PART(game::kCtlCountPart) + game::kCtlPartText, text); /* only when it changed */
+    int locked = settings::countLocked();
+    int minusOn = !locked && slots > game::kGameSlots, plusOn = !locked && slots < game::kMaxSlots;
+    drawPart(p, game::kCtlMinusPart, !minusOn ? 3 : p->ctlHover == game::kCtlMinusPart ? 1 : 0);
+    drawPart(p, game::kCtlPlusPart, !plusOn ? 3 : p->ctlHover == game::kCtlPlusPart ? 1 : 0);
+    drawPart(p, game::kCtlCountPart, locked ? 3 : ctlEditing ? 2 : p->ctlHover == game::kCtlCountPart ? 1 : 0);
 }
 
 /* One part of the bar. 0 when one of its nodes got another UI context than `want`. */
-static int ctlPart(uint8_t* bar, int part, float x, float width, uint64_t want)
+static int buildPart(uint8_t* bar, int part, float x, float width, uint64_t want)
 {
-    uint8_t *box = bar + CTL_PART(part), *fill = box + kCtlPartFill, *text = box + kCtlPartText,
-            *frame = box + kCtlPartFrame;
-    nodeInit(box, kNodeKindBox);
-    nodeInit(fill, kNodeKindFill);
-    put32(fill + kFillImage, 0xFFFFFFFFu);
-    textInit(text);
-    if (g_frameOn) frameInit(frame, kLayerCardFrame);
-    if (get64(box + kNodeContext) != want || get64(fill + kNodeContext) != want || get64(text + kNodeContext) != want ||
-        (g_frameOn && get64(frame + kNodeContext) != want))
+    uint8_t *box = bar + CTL_PART(part), *fill = box + game::kCtlPartFill, *text = box + game::kCtlPartText,
+            *frame = box + game::kCtlPartFrame;
+    game::nodeInit(box, game::kNodeKindBox);
+    game::nodeInit(fill, game::kNodeKindFill);
+    game::put32(fill + game::kFillImage, 0xFFFFFFFFu);
+    game::textInit(text);
+    if (frameOn) game::frameInit(frame, game::kLayerCardFrame);
+    if (game::get64(box + game::kNodeContext) != want || game::get64(fill + game::kNodeContext) != want || game::get64(text + game::kNodeContext) != want ||
+        (frameOn && game::get64(frame + game::kNodeContext) != want))
         return 0;
-    nodeSetSize(box, vec2(width, kStripHeight));
-    nodeSetPivot(box, 0);
-    nodeSetAnchor(box, 0);
-    nodeSetPosition(box, vec2(x, 0.0f));
-    nodeSetSize(fill, vec2(width - 2.0f * kSlotInset, kStripFillHeight));
-    nodeSetPosition(fill, vec2(kSlotInset, kSlotInset));
-    nodeSetAlpha(fill, 1.0f);
-    nodeSetLayer(fill, kLayerCardFill);
-    nodeAddChild(box, fill, 0);
-    if (g_frameOn)
+    game::nodeSetSize(box, game::vec2(width, game::kStripHeight));
+    game::nodeSetPivot(box, 0);
+    game::nodeSetAnchor(box, 0);
+    game::nodeSetPosition(box, game::vec2(x, 0.0f));
+    game::nodeSetSize(fill, game::vec2(width - 2.0f * game::kSlotInset, game::kStripFillHeight));
+    game::nodeSetPosition(fill, game::vec2(game::kSlotInset, game::kSlotInset));
+    game::nodeSetAlpha(fill, 1.0f);
+    game::nodeSetLayer(fill, game::kLayerCardFill);
+    game::nodeAddChild(box, fill, 0);
+    if (frameOn)
     {
-        float thick = 2.0f, gap = kStripSideGap;
-        memcpy(frame + kFrameThickness, &thick, 4);
-        memcpy(frame + kFrameSideGap, &gap, 4);
-        nodeSetSize(frame, vec2(width, kStripHeight));
-        nodeSetAlpha(frame, 1.0f);
-        nodeAddChild(box, frame, 0);
-        frameLayout(frame);
+        float thick = 2.0f, gap = game::kStripSideGap;
+        memcpy(frame + game::kFrameThickness, &thick, 4);
+        memcpy(frame + game::kFrameSideGap, &gap, 4);
+        game::nodeSetSize(frame, game::vec2(width, game::kStripHeight));
+        game::nodeSetAlpha(frame, 1.0f);
+        game::nodeAddChild(box, frame, 0);
+        game::frameLayout(frame);
     }
-    textFont(text, kTextStyleRow, 1, 1, 1.0f, 0);
-    nodeSetPivot(text, vec2(0.5f, 0.5f));
-    nodeSetAnchor(text, vec2(0.5f, 0.5f));
-    nodeSetAlpha(text, 1.0f);
-    nodeSetLayer(text, kLayerCardText);
-    nodeAddChild(box, text, 0);
-    nodeAddChild(bar, box, 0);
+    game::textFont(text, game::kTextStyleRow, 1, 1, 1.0f, 0);
+    game::nodeSetPivot(text, game::vec2(0.5f, 0.5f));
+    game::nodeSetAnchor(text, game::vec2(0.5f, 0.5f));
+    game::nodeSetAlpha(text, 1.0f);
+    game::nodeSetLayer(text, game::kLayerCardText);
+    game::nodeAddChild(box, text, 0);
+    game::nodeAddChild(bar, box, 0);
     return 1;
 }
 
-void buildCtl(Panel* p, uint64_t want, const char* how)
+void build(Panel* p, uint64_t want, const char* how)
 {
     p->ctlOk = p->ctlShown = 0;
     p->ctlHover = -1;
     p->ctlLooks[0] = p->ctlLooks[1] = p->ctlLooks[2] = -1;
-    if (!g_foldOn) return; /* the strip's code, for boxes, rectangles and text */
+    if (!foldOn) return; /* the strip's code, for boxes, rectangles and text */
     uint8_t* bar = p->ctl;
-    memset(bar, 0, kCtlBytes);
-    nodeInit(bar, kNodeKindBox);
-    const float gap = kSlotPitch - 80.0f; /* 5, as between two slots */
-    if (get64(bar + kNodeContext) != want || !ctlPart(bar, kCtlMinusPart, 0.0f, kCtlBtn, want) ||
-        !ctlPart(bar, kCtlCountPart, kCtlBtn + gap, kStripWidth - 2.0f * (kCtlBtn + gap), want) ||
-        !ctlPart(bar, kCtlPlusPart, kStripWidth - kCtlBtn, kCtlBtn, want))
+    memset(bar, 0, game::kCtlBytes);
+    game::nodeInit(bar, game::kNodeKindBox);
+    const float gap = game::kSlotPitch - 80.0f; /* 5, as between two slots */
+    if (game::get64(bar + game::kNodeContext) != want || !buildPart(bar, game::kCtlMinusPart, 0.0f, game::kCtlBtn, want) ||
+        !buildPart(bar, game::kCtlCountPart, game::kCtlBtn + gap, game::kStripWidth - 2.0f * (game::kCtlBtn + gap), want) ||
+        !buildPart(bar, game::kCtlPlusPart, game::kStripWidth - game::kCtlBtn, game::kCtlBtn, want))
     {
-        LOG_ONCE(kLogBuild, "panel %p (%s): the count control got another UI context; none",
+        LOG_ONCE(logs::kBuild, "panel %p (%s): the count control got another UI context; none",
                  static_cast<void*>(p->panel), how);
         return;
     }
-    nodeSetSize(bar, vec2(kStripWidth, kStripHeight));
-    nodeSetPivot(bar, 0);
-    nodeSetAnchor(bar, 0);
-    nodeAddChild(p->panel, bar, 0); /* placed by placeSlots */
-    labelText(bar + CTL_PART(kCtlMinusPart) + kCtlPartText, "-"); /* texts once linked, as the strip's */
-    labelText(bar + CTL_PART(kCtlPlusPart) + kCtlPartText, "+");
+    game::nodeSetSize(bar, game::vec2(game::kStripWidth, game::kStripHeight));
+    game::nodeSetPivot(bar, 0);
+    game::nodeSetAnchor(bar, 0);
+    game::nodeAddChild(p->panel, bar, 0); /* placed by panels::placeSlots */
+    label::setText(bar + CTL_PART(game::kCtlMinusPart) + game::kCtlPartText, "-"); /* texts once linked, as the strip's */
+    label::setText(bar + CTL_PART(game::kCtlPlusPart) + game::kCtlPartText, "+");
     p->ctlOk = 1;
-    ctlDraw(p);
+    draw(p);
 }
 
 /* Typing the count starts with a click on it. Enter or a click elsewhere puts the number in, Esc drops it. While
  * typing, the keyboard hook (on the wheel's thread) takes every key before the game sees it, Windows keys and Alt+Tab
  * aside. It lets go by itself if the card stops updating. */
-void ctlEditEnd(int keep)
+void editEnd(int keep)
 {
-    if (!g_ctlEditing) return;
-    InterlockedExchange(&g_ctlEditing, 0);
-    if (keep && g_ctlTyped[0] != 0)
+    if (!ctlEditing) return;
+    InterlockedExchange(&ctlEditing, 0);
+    if (keep && ctlTyped[0] != 0)
     {
         uint32_t n = 0;
-        for (const char* d = g_ctlTyped; *d; d++) n = n * 10 + static_cast<uint32_t>(*d - '0');
-        n = n < kGameSlots ? kGameSlots : n > kMaxSlots ? kMaxSlots : n;
-        setCount(n);
-        playSound(0, kSoundPicked); /* a number put in: the stratagem picker's sound for a pick */
+        for (const char* d = ctlTyped; *d; d++) n = n * 10 + static_cast<uint32_t>(*d - '0');
+        n = n < game::kGameSlots ? game::kGameSlots : n > game::kMaxSlots ? game::kMaxSlots : n;
+        settings::setCount(n);
+        game::playSound(0, game::kSoundPicked); /* a number put in: the stratagem picker's sound for a pick */
     }
-    g_ctlTyped[0] = 0;
+    ctlTyped[0] = 0;
 }
 
-static void ctlEditKeys()
+static void editKeys()
 {
     for (;;)
     {
         uint32_t key = 0;
-        AcquireSRWLockExclusive(&g_typedLock);
-        int any = g_typedTail != g_typedHead;
-        if (any) key = g_typedKeys[g_typedTail++ % 16];
-        ReleaseSRWLockExclusive(&g_typedLock);
+        AcquireSRWLockExclusive(&typedLock);
+        int any = typedTail != typedHead;
+        if (any) key = typedKeys[typedTail++ % 16];
+        ReleaseSRWLockExclusive(&typedLock);
         if (!any) break;
-        if (!g_ctlEditing) continue;
+        if (!ctlEditing) continue;
         int digit = key >= '0' && key <= '9' ? static_cast<int>(key - '0') : key >= VK_NUMPAD0 && key <= VK_NUMPAD9 ?
                     static_cast<int>(key - VK_NUMPAD0) : -1;
-        size_t len = strlen(g_ctlTyped);
+        size_t len = strlen(ctlTyped);
         if (digit >= 0 && len < 2)
         {
-            g_ctlTyped[len] = static_cast<char>('0' + digit);
-            g_ctlTyped[len + 1] = 0;
+            ctlTyped[len] = static_cast<char>('0' + digit);
+            ctlTyped[len + 1] = 0;
         }
-        else if (key == VK_BACK && len > 0) g_ctlTyped[len - 1] = 0;
-        else if (key == VK_RETURN) ctlEditEnd(1);
-        else if (key == VK_ESCAPE) ctlEditEnd(0);
+        else if (key == VK_BACK && len > 0) ctlTyped[len - 1] = 0;
+        else if (key == VK_RETURN) editEnd(1);
+        else if (key == VK_ESCAPE) editEnd(0);
     }
 }
 
 /* Runs every frame, from the local card's hover. */
-void ctlUpdate(Panel* p, uint8_t* cursor, uint8_t cursorOff)
+void update(Panel* p, uint8_t* cursor, uint8_t cursorOff)
 {
     /* While a part waits for its layout (a frame drawn thicker or thinner makes its box wait a frame), the hover stays
      * as it was, as the strip's does: tested then, it would drop, draw the frame back, and flicker. */
-    int waiting = (get32(p->ctl + kNodeFlags) & kNodeUnplaced) != 0;
+    int waiting = (game::get32(p->ctl + game::kNodeFlags) & game::kNodeUnplaced) != 0;
     for (int part = 0; part < 3 && !waiting; part++)
-        waiting = (get32(p->ctl + CTL_PART(part) + kNodeFlags) & kNodeUnplaced) != 0 ||
-                  (g_frameOn && (get32(p->ctl + CTL_PART(part) + kCtlPartFrame + kNodeFlags) & kNodeUnplaced) != 0);
+        waiting = (game::get32(p->ctl + CTL_PART(part) + game::kNodeFlags) & game::kNodeUnplaced) != 0 ||
+                  (frameOn && (game::get32(p->ctl + CTL_PART(part) + game::kCtlPartFrame + game::kNodeFlags) & game::kNodeUnplaced) != 0);
     int over = waiting ? p->ctlHover : -1;
     if (!waiting && !cursorOff)
         for (int part = 0; part < 3 && over < 0; part++)
-            if (cursorOver(cursor, p->ctl + CTL_PART(part), 0)) over = part;
+            if (game::cursorOver(cursor, p->ctl + CTL_PART(part), 0)) over = part;
     if (cursorOff) over = -1;
-    if (over >= 0 && over != p->ctlHover) playSound(0, kSoundMove); /* onto a part: a slot's hover sound */
+    if (over >= 0 && over != p->ctlHover) game::playSound(0, game::kSoundMove); /* onto a part: a slot's hover sound */
     p->ctlHover = over;
-    int locked = countLocked();
-    if (locked) ctlEditEnd(0);
+    int locked = settings::countLocked();
+    if (locked) editEnd(0);
     ULONGLONG ms = GetTickCount64();
-    InterlockedExchange64(&g_ctlWheelUntil, over >= 0 && !locked ? static_cast<LONG64>(ms + 250u) : 0);
-    LONG steps = InterlockedExchange(&g_ctlWheelSteps, 0);
+    InterlockedExchange64(&ctlWheelUntil, over >= 0 && !locked ? static_cast<LONG64>(ms + 250u) : 0);
+    LONG steps = InterlockedExchange(&ctlWheelSteps, 0);
     if (steps != 0 && !locked)
     {
-        ctlEditEnd(0);
-        int want = static_cast<int>(ownSlots()) + steps;
-        want = want < static_cast<int>(kGameSlots) ? static_cast<int>(kGameSlots) :
-               want > static_cast<int>(kMaxSlots) ? static_cast<int>(kMaxSlots) : want;
-        if (setCount(static_cast<uint32_t>(want))) playSound(0, kSoundMove);
+        editEnd(0);
+        int want = static_cast<int>(settings::ownSlots()) + steps;
+        want = want < static_cast<int>(game::kGameSlots) ? static_cast<int>(game::kGameSlots) :
+               want > static_cast<int>(game::kMaxSlots) ? static_cast<int>(game::kMaxSlots) : want;
+        if (settings::setCount(static_cast<uint32_t>(want))) game::playSound(0, game::kSoundMove);
     }
-    InterlockedExchange64(&g_ctlEditSeen, static_cast<LONG64>(ms));
-    ctlEditKeys();
-    /* a click anywhere but on the count puts the number in (one on the count is ctlClick's) */
-    if (InterlockedExchange(&g_ctlClicked, 0) && g_ctlEditing && over != kCtlCountPart) ctlEditEnd(1);
-    ctlDraw(p);
+    InterlockedExchange64(&ctlEditSeen, static_cast<LONG64>(ms));
+    editKeys();
+    /* a click anywhere but on the count puts the number in (one on the count is click's) */
+    if (InterlockedExchange(&ctlClicked, 0) && ctlEditing && over != game::kCtlCountPart) editEnd(1);
+    draw(p);
 }
 
-/* A click on the local card, from navHook. 1 if the bar took it. */
-int ctlClick(Panel* p)
+/* A click on the local card, from loadout::navHook. 1 if the bar took it. */
+int click(Panel* p)
 {
-    int part = isCtlShown(p) ? p->ctlHover : -1;
-    if (part != kCtlCountPart) ctlEditEnd(1);
-    if (part < 0 || countLocked()) return part >= 0;
-    if (part == kCtlCountPart)
+    int part = isShown(p) ? p->ctlHover : -1;
+    if (part != game::kCtlCountPart) editEnd(1);
+    if (part < 0 || settings::countLocked()) return part >= 0;
+    if (part == game::kCtlCountPart)
     {
-        if (g_ctlEditing) ctlEditEnd(1);
-        else if (g_keyboardOk)
+        if (ctlEditing) editEnd(1);
+        else if (keyboardOk)
         {
-            g_ctlTyped[0] = 0;
-            AcquireSRWLockExclusive(&g_typedLock);
-            g_typedTail = g_typedHead; /* nothing from before */
-            ReleaseSRWLockExclusive(&g_typedLock);
-            InterlockedExchange64(&g_ctlEditSeen, static_cast<LONG64>(GetTickCount64()));
-            InterlockedExchange(&g_ctlClicked, 0);
-            InterlockedExchange(&g_ctlEditing, 1);
-            playSound(0, kSoundSelect);
+            ctlTyped[0] = 0;
+            AcquireSRWLockExclusive(&typedLock);
+            typedTail = typedHead; /* nothing from before */
+            ReleaseSRWLockExclusive(&typedLock);
+            InterlockedExchange64(&ctlEditSeen, static_cast<LONG64>(GetTickCount64()));
+            InterlockedExchange(&ctlClicked, 0);
+            InterlockedExchange(&ctlEditing, 1);
+            game::playSound(0, game::kSoundSelect);
         }
     }
-    else if (setCount(ownSlots() + (part == kCtlPlusPart ? 1u : static_cast<uint32_t>(-1))))
-        playSound(0, kSoundPicked); /* as a typed number put in */
-    ctlDraw(p);
+    else if (settings::setCount(settings::ownSlots() + (part == game::kCtlPlusPart ? 1u : static_cast<uint32_t>(-1))))
+        game::playSound(0, game::kSoundPicked); /* as a typed number put in */
+    draw(p);
     return 1;
 }
 
-} // namespace mss
+} // namespace control

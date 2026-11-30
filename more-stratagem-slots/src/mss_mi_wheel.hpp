@@ -1,16 +1,26 @@
 #pragma once
 #include "mss.hpp"
 
-namespace mss
+namespace wheel
 {
 
 constexpr uint32_t kWheelLiveMs = 250u;
 
-extern volatile LONG64 g_wheelUntil;
-extern volatile LONG g_wheelSteps;
-extern HANDLE g_wheelThread;
+} // namespace wheel
 
-void startWheel();
-void stopWheel();
+namespace globals
+{
 
-} // namespace mss
+extern volatile LONG64 wheelUntil;
+extern volatile LONG wheelSteps;
+extern HANDLE wheelThread;
+
+} // namespace globals
+
+namespace wheel
+{
+
+void start();
+void stop();
+
+} // namespace wheel

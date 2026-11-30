@@ -3,22 +3,33 @@
 #include "mss_game.hpp"
 #include "mss_mi_pages.hpp"
 
-namespace mss
+namespace parking
 {
 
 int parkable(uint32_t type);
-uint32_t findParks(const uint8_t* list, uint32_t n, uint8_t* taken, int* row);
+uint32_t findRows(const uint8_t* list, uint32_t n, uint8_t* taken, int* row);
 
 /* A parked entry that was put in the list and is not there any more was used up, as a pick is. Not when the list was
  * full: then an entry appended since has its row (the game's appends write over row 16), and it is put back as it was
  * at the last change. */
-inline int parkUsedUp(uint32_t c, const int* row, uint32_t n)
+inline int usedUp(uint32_t c, const int* row, uint32_t n)
 {
-    return g_pager.parkIn[c] && row[c] < 0 && n < kGameListMax;
+    return globals::pager.parkIn[c] && row[c] < 0 && n < game::kGameListMax;
 }
 
-int parkPending();
-uint32_t fitPages(const uint8_t* list);
+int pending();
+
+} // namespace parking
+
+namespace pages
+{
+
+uint32_t fit(const uint8_t* list);
+
+} // namespace pages
+
+namespace game
+{
 
 /* A list entry's fields past type (+0) and uses (+4): u64 times on the game's clock (microseconds). */
 constexpr uint32_t kEntryUses = 4u;
@@ -28,10 +39,31 @@ constexpr uint32_t kEntryCallEnd = 0x20u;    /* its call-in's end (set when it i
 constexpr uint32_t kTypeEagleRearm = 49u;
 constexpr uint32_t kInfoLinked = 200u; /* u32: the type it brings along (an Eagle's is Eagle Rearm) */
 
-extern uint64_t g_viewUntil;
+} // namespace game
+
+namespace globals
+{
+
+extern uint64_t viewUntil;
+
+} // namespace globals
+
+namespace game
+{
 
 uint64_t clockNow();
+
+} // namespace game
+
+namespace pages
+{
+
 int callingIn(const uint8_t* entry, uint64_t now);
+
+} // namespace pages
+
+namespace hand
+{
 
 constexpr uint32_t kArmedCount = 28u;
 constexpr uint32_t kArmedRecords = 96u;
@@ -40,4 +72,4 @@ constexpr uint32_t kArmedHoldMs = 10000u; /* a record that holds a page change l
 
 int armedRow(const uint8_t** record);
 
-} // namespace mss
+} // namespace hand

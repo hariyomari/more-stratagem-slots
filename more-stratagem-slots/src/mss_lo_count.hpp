@@ -2,24 +2,29 @@
 #include "mss.hpp"
 #include "mss_state.hpp"
 
-namespace mss
+namespace globals
 {
 
-extern volatile LONG64 g_ctlWheelUntil;
-extern volatile LONG g_ctlWheelSteps;
-extern volatile LONG g_ctlEditing;
-extern volatile LONG64 g_ctlEditSeen;
-extern volatile LONG g_ctlClicked;
+extern volatile LONG64 ctlWheelUntil;
+extern volatile LONG ctlWheelSteps;
+extern volatile LONG ctlEditing;
+extern volatile LONG64 ctlEditSeen;
+extern volatile LONG ctlClicked;
 
 /* Written by the mod's hook thread (mss_mi_wheel.cpp) and read on the game thread. */
-extern int g_keyboardOk;
-extern SRWLOCK g_typedLock;
-extern uint32_t g_typedKeys[16], g_typedHead, g_typedTail;
+extern int keyboardOk;
+extern SRWLOCK typedLock;
+extern uint32_t typedKeys[16], typedHead, typedTail;
 
-void ctlDraw(Panel* p);
-void buildCtl(Panel* p, uint64_t want, const char* how);
-void ctlEditEnd(int keep);
-void ctlUpdate(Panel* p, uint8_t* cursor, uint8_t cursorOff);
-int ctlClick(Panel* p);
+} // namespace globals
 
-} // namespace mss
+namespace control
+{
+
+void draw(panels::Panel* p);
+void build(panels::Panel* p, uint64_t want, const char* how);
+void editEnd(int keep);
+void update(panels::Panel* p, uint8_t* cursor, uint8_t cursorOff);
+int click(panels::Panel* p);
+
+} // namespace control
