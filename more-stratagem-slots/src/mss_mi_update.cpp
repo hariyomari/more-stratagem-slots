@@ -1,10 +1,11 @@
 // ---- every game update --------------------------------------------------------------------------
 #include "mss_mi_update.hpp"
+
 #include "mss_game.hpp"
-#include "mss_state.hpp"
+#include "mss_mi_hand.hpp"
 #include "mss_mi_pages.hpp"
 #include "mss_mi_parking.hpp"
-#include "mss_mi_hand.hpp"
+#include "mss_state.hpp"
 
 using globals::handMoved;
 using globals::pager;
@@ -24,17 +25,30 @@ void follow(ULONGLONG ms)
     {
         // logs whether the game kept the row this mod wrote in the record an update ago
         handMoved.pending = 0;
-        if (!inHand) LOG_ONCE(logs::kHand, "in hand: an update after type %u's record was pointed at row %u, no record is "
-                               "there", handMoved.type, handMoved.row + 1);
+        if (!inHand)
+            LOG_ONCE(
+                logs::kHand,
+                "in hand: an update after type %u's record was pointed at row %u, no record is "
+                "there",
+                handMoved.type,
+                handMoved.row + 1);
         else
-            LOG_ONCE(logs::kHand, "in hand: an update after type %u's record was pointed at row %u, it names type %u, row %u"
-                     "; its twin row %d%s", handMoved.type, handMoved.row + 1, hand.type, hand.row + 1,
-                     hand.twin != nullptr ? static_cast<int>(game::get32(hand.twin + kTwinRow)) + 1 : 0,
-                     hand.type == handMoved.type && hand.row == handMoved.row ? " (kept)" : " (NOT kept)");
+            LOG_ONCE(
+                logs::kHand,
+                "in hand: an update after type %u's record was pointed at row %u, it names type %u, row %u"
+                "; its twin row %d%s",
+                handMoved.type,
+                handMoved.row + 1,
+                hand.type,
+                hand.row + 1,
+                hand.twin != nullptr ? static_cast<int>(game::get32(hand.twin + kTwinRow)) + 1 : 0,
+                hand.type == handMoved.type && hand.row == handMoved.row ? " (kept)"
+                                                                         : " (NOT kept)");
     }
     uint8_t* list = following() ? pages::localList() : nullptr;
     uint32_t n = list != nullptr ? game::get32(list + game::kLoadoutCount) : 0;
-    if (list == nullptr || n > game::kGameListMax) return;
+    if (list == nullptr || n > game::kGameListMax)
+        return;
 
     // The record names a row that holds another entry. Not acted on at once: when the stratagem
     // list opens, the record shows for one update with the type and row of the last stratagem
@@ -43,7 +57,8 @@ void follow(ULONGLONG ms)
     static uint32_t oddType, oddRow;
     static ULONGLONG oddSince;
     int odd = inHand && !(hand.row < n && pages::entryType(list, hand.row) == hand.type);
-    if (!odd) oddSince = 0;
+    if (!odd)
+        oddSince = 0;
     else if (oddSince == 0 || oddType != hand.type || oddRow != hand.row)
     {
         oddType = hand.type;
@@ -58,7 +73,8 @@ void follow(ULONGLONG ms)
         static ULONGLONG tried;
         static uint32_t saidType, saidRow;
         uint32_t i = 0;
-        while (i < n && pages::entryType(list, i) != hand.type) i++;
+        while (i < n && pages::entryType(list, i) != hand.type)
+            i++;
         if (i == n && ms - tried >= 250)
             for (uint32_t k = 0; k < pager.items; k++)
                 if (!pager.gone[k] && game::get32(pager.state[k]) == hand.type && !pager.shown[k])
@@ -68,18 +84,26 @@ void follow(ULONGLONG ms)
                     if (bring(k, "a stratagem in hand"))
                     {
                         n = game::get32(list + game::kLoadoutCount);
-                        for (i = 0; i < n && pages::entryType(list, i) != hand.type; i++) {}
+                        for (i = 0; i < n && pages::entryType(list, i) != hand.type; i++)
+                        {
+                        }
                     }
                     refitting = 0;
                     break;
                 }
-        if (i < n) move(hand.type, hand.row, i, n, "its row held another entry");
+        if (i < n)
+            move(hand.type, hand.row, i, n, "its row held another entry");
         else if (saidType != hand.type || saidRow != hand.row)
         {
             saidType = hand.type;
             saidRow = hand.row;
-            LOG_ONCE(logs::kHand, "in hand: type %u's record names row %u, which holds type %u, and the type is not in the "
-                     "list", hand.type, hand.row + 1, hand.row < n ? pages::entryType(list, hand.row) : 0);
+            LOG_ONCE(
+                logs::kHand,
+                "in hand: type %u's record names row %u, which holds type %u, and the type is not in the "
+                "list",
+                hand.type,
+                hand.row + 1,
+                hand.row < n ? pages::entryType(list, hand.row) : 0);
         }
     }
 
@@ -87,16 +111,20 @@ void follow(ULONGLONG ms)
     int done = 0;
     for (uint32_t k = 0; k < pager.items; k++)
     {
-        if (!pager.held[k] || pager.gone[k]) continue;
+        if (!pager.held[k] || pager.gone[k])
+            continue;
         uint32_t type = game::get32(pager.state[k]), i = 0;
         if (inHand && hand.type == type)
         {
             pager.heldUntil[k] = ms + kHeldGraceMs;
             continue;
         }
-        while (i < n && pages::entryType(list, i) != type) i++;
-        if (i < n && pages::callingIn(list + game::kLoadoutSlots + i * game::kLoadoutSlot, now)) continue;
-        if (ms >= pager.heldUntil[k]) done = 1;
+        while (i < n && pages::entryType(list, i) != type)
+            i++;
+        if (i < n && pages::callingIn(list + game::kLoadoutSlots + i * game::kLoadoutSlot, now))
+            continue;
+        if (ms >= pager.heldUntil[k])
+            done = 1;
     }
     if (done)
     {
@@ -119,10 +147,12 @@ namespace pages
 int missionList(const uint8_t* list)
 {
     uint32_t n = game::get32(list + game::kLoadoutCount);
-    if (pager.fixed == 0) return 1;
+    if (pager.fixed == 0)
+        return 1;
     for (uint32_t i = 0; i < n && i < game::kGameListMax; i++)
         for (uint32_t j = 0; j < pager.fixed; j++)
-            if (entryType(list, i) == pager.fixedTypes[j]) return 1;
+            if (entryType(list, i) == pager.fixedTypes[j])
+                return 1;
     return 0;
 }
 

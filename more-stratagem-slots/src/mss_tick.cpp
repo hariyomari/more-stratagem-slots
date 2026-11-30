@@ -1,33 +1,34 @@
 // ---- the game update ----------------------------------------------------------------------------
 #include "mss_tick.hpp"
-#include "mss_game.hpp"
-#include "mss_state.hpp"
-#include "mss_mi_pages.hpp"
-#include "mss_mi_parking.hpp"
-#include "mss_mi_hand.hpp"
-#include "mss_mi_rearm.hpp"
-#include "mss_mi_label.hpp"
-#include "mss_mi_wheel.hpp"
-#include "mss_mi_update.hpp"
-#include "mss_exports.hpp"
+
+#include "mod-kit/hmk_input.hpp"
 #include "mss_apply.hpp"
 #include "mss_entry.hpp"
-#include "mod-kit/hmk_input.hpp"
+#include "mss_exports.hpp"
+#include "mss_game.hpp"
+#include "mss_mi_hand.hpp"
+#include "mss_mi_label.hpp"
+#include "mss_mi_pages.hpp"
+#include "mss_mi_parking.hpp"
+#include "mss_mi_rearm.hpp"
+#include "mss_mi_update.hpp"
+#include "mss_mi_wheel.hpp"
+#include "mss_state.hpp"
 
 using globals::eaglesOk;
 using globals::followOk;
 using globals::hfApi;
 using globals::hfMod;
-using globals::hookTried;
 using globals::hooked;
+using globals::hookTried;
 using globals::inMission;
 using globals::keyNext;
 using globals::keyPrev;
 using globals::labelOk;
 using globals::listIsOpen;
 using globals::listSeen;
-using globals::pageRequest;
 using globals::pager;
+using globals::pageRequest;
 using globals::parkRefit;
 using globals::refitting;
 using globals::wheelInvert;
@@ -54,7 +55,8 @@ void gameTick()
     if (!hooked)
     {
         uint32_t state = hfApi->game_state(hfMod);
-        if (!hookTried && state != HF_STATE_NONE && state != HF_STATE_SPLASH && state != HF_STATE_TITLE)
+        if (!hookTried && state != HF_STATE_NONE && state != HF_STATE_SPLASH &&
+            state != HF_STATE_TITLE)
             installHooks(hfMod);
         return;
     }
@@ -77,10 +79,15 @@ void gameTick()
     if (oursList != nullptr && ours != wasOurs)
     {
         wasOurs = ours;
-        if (ours) LOG_ONCE(logs::kPage, "pages: the list is the mission's again");
+        if (ours)
+            LOG_ONCE(logs::kPage, "pages: the list is the mission's again");
         else
-            LOG_ONCE(logs::kPage, "pages: none of the game's %u entries from ready-up are in the list (%u entries; the "
-                     "mission is over?): the list is left as it is", pager.fixed, game::get32(oursList + game::kLoadoutCount));
+            LOG_ONCE(
+                logs::kPage,
+                "pages: none of the game's %u entries from ready-up are in the list (%u entries; the "
+                "mission is over?): the list is left as it is",
+                pager.fixed,
+                game::get32(oursList + game::kLoadoutCount));
     }
     if (pager.active && mission && ours)
     {
@@ -89,24 +96,35 @@ void gameTick()
         if (now != nullptr && !pager.checked && n >= pager.inRecord && n <= game::kGameListMax)
         {
             // the pages' record must be this player's, so its picks have to be in the local list
-            uint8_t taken[game::kGameListMax] = { 0 };
+            uint8_t taken[game::kGameListMax] = {0};
             uint32_t seen = 0;
             for (uint32_t k = 0; k < pager.inRecord; k++)
             {
                 uint32_t type = game::get32(pager.state[k]), i = 0;
-                while (i < n && (taken[i] || pages::entryType(now, i) != type)) i++;
-                if (i < n) { taken[i] = 1; seen++; }
+                while (i < n && (taken[i] || pages::entryType(now, i) != type))
+                    i++;
+                if (i < n)
+                {
+                    taken[i] = 1;
+                    seen++;
+                }
             }
             pager.checked = 1;
             if (seen < pager.inRecord)
             {
-                LOG_ONCE(logs::kPage, "pages: only %u of the record's %u picks are in the local list (another player's "
-                         "record?): no pages this mission", seen, pager.inRecord);
+                LOG_ONCE(
+                    logs::kPage,
+                    "pages: only %u of the record's %u picks are in the local list (another player's "
+                    "record?): no pages this mission",
+                    seen,
+                    pager.inRecord);
                 pager.active = 0;
             }
         }
-        if (now != nullptr && pager.active && pager.checked && eaglesOk) rearm::tick();
-        if (now != nullptr && pager.active && pager.checked && followOk) hand::follow(ms);
+        if (now != nullptr && pager.active && pager.checked && eaglesOk)
+            rearm::tick();
+        if (now != nullptr && pager.active && pager.checked && followOk)
+            hand::follow(ms);
         if (now != nullptr && pager.active && pager.checked && pages::fit(now) > pager.perPage)
         {
             refitting = 1;
@@ -117,7 +135,8 @@ void gameTick()
         // (see "parking"), by putting the same page in again. Held back like any change of rows,
         // then tried again.
         static ULONGLONG parkTried;
-        if (now != nullptr && pager.active && pager.checked && parking::pending() && ms - parkTried >= game::kParkEveryMs)
+        if (now != nullptr && pager.active && pager.checked && parking::pending() &&
+            ms - parkTried >= game::kParkEveryMs)
         {
             parkTried = ms;
             refitting = parkRefit = 1;
@@ -127,7 +146,8 @@ void gameTick()
         // a page another mod asked for (mss_set_page), handled like a page key
         LONG asked = InterlockedExchange(&pageRequest, -1);
         if (asked >= 0 && now != nullptr && pager.active && pager.checked &&
-            static_cast<uint32_t>(asked) < pager.pages && static_cast<uint32_t>(asked) != pager.page &&
+            static_cast<uint32_t>(asked) < pager.pages &&
+            static_cast<uint32_t>(asked) != pager.page &&
             pages::switchTo(static_cast<uint32_t>(asked), "another mod", 0) > 0)
             game::playSound(0, game::kSoundMove);
     }
@@ -135,23 +155,33 @@ void gameTick()
         // no pages, so an old request doesn't wait for the next mission
         InterlockedExchange(&pageRequest, -1);
     int live = pager.active && (!mission || ours) && pager.pages >= 2 && listIsOpen &&
-               (!labelOk || ms - static_cast<ULONGLONG>(listSeen) < wheel::kWheelLiveMs) && hmk::input::gameFocused();
+               (!labelOk || ms - static_cast<ULONGLONG>(listSeen) < wheel::kWheelLiveMs) &&
+               hmk::input::gameFocused();
     // page_wheel turned off after the thread started, so the hook takes no wheel and old steps are
     // dropped
-    InterlockedExchange64(&wheelUntil, live && wheelOn ? static_cast<LONG64>(ms + wheel::kWheelLiveMs) : 0);
+    InterlockedExchange64(&wheelUntil,
+                          live && wheelOn ? static_cast<LONG64>(ms + wheel::kWheelLiveMs) : 0);
     LONG wheel = InterlockedExchange(&wheelSteps, 0);
-    if (!wheelOn) wheel = 0;
-    if (!live) return;
+    if (!wheelOn)
+        wheel = 0;
+    if (!live)
+        return;
     // one step per update
     int step = pressNext ? 1 : pressPrev ? -1 : wheel > 0 ? 1 : wheel < 0 ? -1 : 0;
-    if (step == 0) return;
+    if (step == 0)
+        return;
     if (!pressNext && !pressPrev && (wheel > 1 || wheel < -1))
         InterlockedExchangeAdd(&wheelSteps, wheel - step); // the rest for the next updates
-    const char* why = pressNext ? "next key" : pressPrev ? "previous key" :
-                      (step > 0) != (wheelInvert != 0) ? "wheel up" : "wheel down";
-    uint32_t to = step > 0 ? (pager.page + 1) % pager.pages : (pager.page + pager.pages - 1) % pager.pages;
-    if (pages::switchTo(to, why, 0) > 0) game::playSound(0, game::kSoundMove);
-    else InterlockedExchange(&wheelSteps, 0); // held back, so drop the wheel's other steps
+    const char* why = pressNext                          ? "next key"
+                      : pressPrev                        ? "previous key"
+                      : (step > 0) != (wheelInvert != 0) ? "wheel up"
+                                                         : "wheel down";
+    uint32_t to =
+        step > 0 ? (pager.page + 1) % pager.pages : (pager.page + pager.pages - 1) % pager.pages;
+    if (pages::switchTo(to, why, 0) > 0)
+        game::playSound(0, game::kSoundMove);
+    else
+        InterlockedExchange(&wheelSteps, 0); // held back, so drop the wheel's other steps
 }
 
 } // namespace entry

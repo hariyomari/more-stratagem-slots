@@ -1,4 +1,5 @@
 #pragma once
+
 #include "mss.hpp"
 #include "mss_state.hpp"
 
@@ -20,7 +21,10 @@ extern int canSend;
 namespace remote
 {
 
-inline uint64_t recordPeer(const uint8_t* loadout) { return loadout != nullptr ?game::get64(loadout + kRecordPeer) : 0; }
+inline uint64_t recordPeer(const uint8_t* loadout)
+{
+    return loadout != nullptr ? game::get64(loadout + kRecordPeer) : 0;
+}
 
 void onMessage(HfMod* mod, const HfEventInfo* event, void* user);
 void fillExtras(panels::Panel* p, const uint8_t* loadout);

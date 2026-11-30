@@ -1,4 +1,5 @@
 #pragma once
+
 #include "mss.hpp"
 
 namespace rva
@@ -47,7 +48,7 @@ constexpr uint32_t kPickerInput = 0x146E0A0u;
 // lea rsi, [rdi + 0x53A78]: the screen's cards (0x1EE18 each, the local one first)
 constexpr uint32_t kScreenCards = 0x1466AE2u;
 constexpr uint32_t kStableToType = 0x11F2490u;
-constexpr uint32_t kPlaySound = 0x1327F50u;  // (_, sound id)
+constexpr uint32_t kPlaySound = 0x1327F50u; // (_, sound id)
 // (action) -> index into the input state's 32-byte entries at +808
 constexpr uint32_t kInputIndex = 0x585B80u;
 // (input) -> 1 to the equipment row, 2 back, 3 left, 4 right
@@ -58,7 +59,7 @@ constexpr uint32_t kApplyState = 0x18932F0u; // (widget): redraws from its state
 constexpr uint32_t kIsHovered = 0x1893550u;
 // pointer; +924372 the mouse is in use, +924373 the virtual cursor
 constexpr uint32_t kGInputMode = 0x347CF18u;
-constexpr uint32_t kGCursor = 0x347CE38u;    // pointer; +1520 the cursor
+constexpr uint32_t kGCursor = 0x347CE38u; // pointer; +1520 the cursor
 // The game's limit of 16
 // (record): the game's systems append their entries after the picks (linked types like Eagle Rearm,
 // mission stratagems...), unchecked
@@ -107,17 +108,17 @@ constexpr uint32_t kHistory = 0x13620A0u;
 // the way the row update does
 // HudStratagemList_Update(list, float, u32, float): every frame
 constexpr uint32_t kListUpdate = 0x1834A10u;
-constexpr uint32_t kTextInit = 0x143D390u;     // (node): a text node (kind 9)
+constexpr uint32_t kTextInit = 0x143D390u; // (node): a text node (kind 9)
 // (node, style, 1, 1, scale, 0): the list's names are style 3 at 1.0
 constexpr uint32_t kTextFont = 0x11F7340u;
 // (node): a text node measures its text (its size, for the pivot)
 constexpr uint32_t kNodeLayout = 0x144E1A0u;
-constexpr uint32_t kTextChanged = 0x143DE70u;  // (node): its text changed
+constexpr uint32_t kTextChanged = 0x143DE70u; // (node): its text changed
 // (_, cache): frees a text node's cache (node + 272), on a change of text
 constexpr uint32_t kTextRelease = 0x12ED700u;
-constexpr uint32_t kNodeSetLayer = 0x14491F0u; // (node, u16): the names are 553
-constexpr uint32_t kNodeSetAlpha = 0x1448AD0u; // (node, float)
-constexpr uint32_t kNodeSetColor = 0x1448690u; // (node, float rgb[3])
+constexpr uint32_t kNodeSetLayer = 0x14491F0u;   // (node, u16): the names are 553
+constexpr uint32_t kNodeSetAlpha = 0x1448AD0u;   // (node, float)
+constexpr uint32_t kNodeSetColor = 0x1448690u;   // (node, float rgb[3])
 constexpr uint32_t kNodeSetVisible = 0x14508E0u; // (node, u8): flag 0x10
 
 // Eagles (the game's rule): type 49 is Eagle Rearm, and an Eagle is a type whose linked type (info
@@ -126,7 +127,7 @@ constexpr uint32_t kNodeSetVisible = 0x14508E0u; // (node, u8): flag 0x10
 // PlayerHistory_StartStratagemCooldown(history, peer, slot, set start, seconds)
 constexpr uint32_t kCooldown = 0x135C2C0u;
 constexpr uint32_t kCooldownTime = 0x135C351u; // mov rax, [game + kGClock]; mov rcx, [rax + 0x18]
-constexpr uint32_t kGClock = 0x3326348u;       // pointer; +0x18 u64 the game's clock in microseconds
+constexpr uint32_t kGClock = 0x3326348u; // pointer; +0x18 u64 the game's clock in microseconds
 // PlayerHistory_SetStratagemCooldown(peer, slot, set start, seconds): the same for every
 // PlayerHistory system (a network message, type 28's)
 constexpr uint32_t kCooldownSystems = 0xB9A6D0u;
@@ -139,7 +140,7 @@ constexpr uint32_t kEaglesUsed = 0x66D650u;
 // names that row; the HUD row then shows state 2. The row is a list index (the stratagem in hand,
 // and perhaps thrown), not a type
 constexpr uint32_t kArmedQuery = 0x69FC60u;
-constexpr uint32_t kGArmed = 0x3326D98u;     // pointer; +28 u32 count, +96 records of 40 bytes
+constexpr uint32_t kGArmed = 0x3326D98u; // pointer; +28 u32 count, +96 records of 40 bytes
 
 // Parking (see "parking"): what the game asks about a list entry before it shows or takes it
 // (stratagems, list, row) -> 1: the entry can be used where the player is now (an objective's
@@ -157,7 +158,7 @@ constexpr uint32_t kGStratagems = 0x33266D0u;   // pointer: what kAvailable take
 // system's +80) the type +0, the row +4 and the player's u32 id +8. The row is what kArmedQuery and
 // the input's check (0x66D200) compare a list row with
 constexpr uint32_t kHandSet = 0x6A3560u;
-constexpr uint32_t kHandSetTwin = 0x6A35E7u;   // imul rsi, r14, 76; add rsi, [rdi + 80]
+constexpr uint32_t kHandSetTwin = 0x6A35E7u; // imul rsi, r14, 76; add rsi, [rdi + 80]
 // mov rcx, [rdi + 96]; ...; mov eax, [r12 + 4]; mov [rbx + rcx + 24], eax
 constexpr uint32_t kHandSetRow = 0x6A3655u;
 // mov rcx, [rdi + 96]; ...; mov eax, [r12]; mov [rbx + rcx + 8], eax
@@ -202,7 +203,7 @@ constexpr uint32_t kCardPanel = 23416u;
 constexpr uint32_t kCardRecord = 126448u;
 constexpr uint32_t kScreenPickerMode = 10264u; // 10: stratagems
 constexpr uint32_t kScreenPickerSlot = 10268u;
-constexpr uint32_t kCardMode = 112664u;   // 0: the loadout panel (1: another view)
+constexpr uint32_t kCardMode = 112664u; // 0: the loadout panel (1: another view)
 // a lea's 32-bit displacement after its REX, opcode and ModRM bytes
 constexpr uint32_t kLeaDisplacement = 3u;
 constexpr uint32_t kPickerStratagems = 10u;
@@ -227,7 +228,7 @@ constexpr uint32_t kSoundSelect = 2736588357u;
 constexpr uint32_t kSoundPicked = 2541040657u;
 // where the commit reads the four types: kPanelSlots + kWidgetType
 constexpr uint32_t kCommitTypes = 0xA14Cu;
-constexpr float kSlotPitch = 85.0f;            // 80 px widget + 5 px gap, as the game lays out its four
+constexpr float kSlotPitch = 85.0f; // 80 px widget + 5 px gap, as the game lays out its four
 constexpr float kSlotOrigin = 30.0f;
 constexpr float kSlotInset = 5.0f; // a slot widget draws 70 x 70, this far inside its 80 x 80
 constexpr uint32_t kPerRow = 4u;   // slots a row, as the game's own
@@ -250,7 +251,7 @@ constexpr uint32_t kFrameBytes = 2456u; // the game's frame: its box, six images
 constexpr uint32_t kFrameThickness = 2432u; // float: how thick its lines are
 // float: the gap in the middle of its left and right sides
 constexpr uint32_t kFrameSideGap = 2436u;
-constexpr uint32_t kTextNodeSize = 1152u;   // the row's name node: row + 8232 to row + 9384
+constexpr uint32_t kTextNodeSize = 1152u; // the row's name node: row + 8232 to row + 9384
 // the strip's memory: the box, the rectangle, the text, the frame
 constexpr uint32_t kStripFill = 272u;
 constexpr auto kStripText = kStripFill + 280u;
@@ -267,7 +268,7 @@ constexpr float kStripSideGap = 6.0f; // a slot's 16 px in 80, for the strip's 3
 constexpr float kStripStep = 35.0f;
 // how long the rows take to open and to close (collapse_animate)
 constexpr float kFoldSeconds = 0.15f;
-constexpr float kStripDrop = 20.0f;   // how far the strip slides down as it goes out of use
+constexpr float kStripDrop = 20.0f; // how far the strip slides down as it goes out of use
 // The count control (see "the count control") is a bar as wide as the strip, under it, of three
 // outlined boxes 5 apart
 // like the slots: "-", the count, "+". Each is a box node with a filled rectangle, a text and a
@@ -301,7 +302,7 @@ constexpr uint32_t kLoadoutSize = 2544u;
 constexpr uint32_t kInfoVanilla = 150u; // the types of the game's own info table (0..149)
 // the least a table moved by HellForge holds: the game's 150 and room for 48 more
 constexpr uint32_t kInfoMoved = 198u;
-constexpr uint32_t kInfoFlags = 128u;   // the refresh shows a type only with bit 2 set here
+constexpr uint32_t kInfoFlags = 128u; // the refresh shows a type only with bit 2 set here
 
 constexpr uint32_t kGameSlots = 4u;
 // The game holds the in-mission list in lists of 16, unchecked (research/audit-findings.md), and
@@ -371,20 +372,24 @@ using CursorOverFn = uint8_t (*)(uint8_t* cursor, uint8_t* node, uint64_t zero);
 using ApplyStateFn = void (*)(uint8_t* widget);
 using IsHoveredFn = uint8_t (*)(uint8_t* widget);
 using AugmentFn = void (*)(uint8_t* record);
-using LoadAssetsFn = void (*)(uint8_t* entry, uint32_t stage, uint8_t ack, uint64_t by, uint32_t extra);
-using ActivateFn = uint64_t (*)(uint64_t unused, uint64_t peer, uint32_t* armed, void* where, uint8_t flag);
+using LoadAssetsFn =
+    void (*)(uint8_t* entry, uint32_t stage, uint8_t ack, uint64_t by, uint32_t extra);
+using ActivateFn =
+    uint64_t (*)(uint64_t unused, uint64_t peer, uint32_t* armed, void* where, uint8_t flag);
 using ResetFn = uint64_t (*)(uint64_t unused, uint32_t peer, uint8_t preset, uint32_t group);
 using ListOpenFn = void (*)(uint8_t* hud, uint8_t open);
 using CopyLoadoutFn = uint8_t* (*)(uint64_t unused, uint8_t* out, uint64_t peer);
 using ListUpdateFn = void (*)(uint8_t* list, float a, uint32_t b, float c);
 using NodeFn = void (*)(uint8_t* node);
-using TextFontFn = void (*)(uint8_t* node, uint32_t style, uint32_t a, uint32_t b, float scale, uint8_t flag);
+using TextFontFn =
+    void (*)(uint8_t* node, uint32_t style, uint32_t a, uint32_t b, float scale, uint8_t flag);
 using TextReleaseFn = void (*)(uint64_t unused, uint64_t cache);
 using NodeSetLayerFn = uint8_t (*)(uint8_t* node, uint16_t layer);
 using NodeSetAlphaFn = void (*)(uint8_t* node, float alpha);
 using NodeSetColorFn = void (*)(uint8_t* node, const float* rgb);
 using NodeSetVisibleFn = void (*)(uint8_t* node, uint8_t visible);
-using CooldownFn = void (*)(uint8_t* history, uint64_t peer, uint32_t slot, uint8_t setStart, float seconds);
+using CooldownFn =
+    void (*)(uint8_t* history, uint64_t peer, uint32_t slot, uint8_t setStart, float seconds);
 using CooldownSystemsFn = void (*)(uint64_t peer, uint32_t slot, uint8_t setStart, float seconds);
 using EaglesSpentFn = uint8_t (*)(uint8_t* unused, uint32_t player);
 using EaglesUsedFn = uint8_t (*)(uint8_t* unused, uint8_t* list);

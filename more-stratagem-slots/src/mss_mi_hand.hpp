@@ -1,4 +1,5 @@
 #pragma once
+
 #include "mss.hpp"
 #include "mss_state.hpp"
 
@@ -12,13 +13,26 @@ constexpr uint32_t kHeldGraceMs = 6000u;
 // an in-hand record naming a row that holds another entry is believed after this
 constexpr uint32_t kHandSettleMs = 200u;
 
-struct Hand { uint8_t* record; uint8_t* twin; uint32_t type, row; };
+struct Hand
+{
+    uint8_t* record;
+    uint8_t* twin;
+    uint32_t type, row;
+};
 
-inline int following() { return !globals::pageLock && globals::followOk; }
+inline int following()
+{
+    return !globals::pageLock && globals::followOk;
+}
 
 int read(Hand* hand);
 
-struct Moved { int pending; uint32_t type, row; int twin; };
+struct Moved
+{
+    int pending;
+    uint32_t type, row;
+    int twin;
+};
 
 } // namespace hand
 

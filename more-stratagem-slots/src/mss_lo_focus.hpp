@@ -1,4 +1,5 @@
 #pragma once
+
 #include "mss.hpp"
 #include "mss_game.hpp"
 #include "mss_state.hpp"
@@ -44,6 +45,9 @@ inline int isPressed(const uint8_t* input, uint64_t action)
     return input[32u * inputIndex(action) + kInputEntries] != 0;
 }
 
-inline const uint8_t* inputModes() { return *reinterpret_cast<const uint8_t* const*>(globals::hfGame + rva::kGInputMode); }
+inline const uint8_t* inputModes()
+{
+    return *reinterpret_cast<const uint8_t* const*>(globals::hfGame + rva::kGInputMode);
+}
 
 } // namespace game

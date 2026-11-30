@@ -1,10 +1,11 @@
 // ---- the page label -----------------------------------------------------------------------------
 #include "mss_mi_label.hpp"
+
 #include "mss_game.hpp"
-#include "mss_state.hpp"
+#include "mss_mi_hand.hpp"
 #include "mss_mi_pages.hpp"
 #include "mss_mi_parking.hpp"
-#include "mss_mi_hand.hpp"
+#include "mss_state.hpp"
 
 using globals::flashRows;
 using globals::flashUntil;
@@ -28,7 +29,12 @@ constexpr float kLabelY = 26.0f;
 constexpr float kLabelAlpha = 0.7f; // the row names' (0x1835FEB)
 constexpr uint32_t kLabelLists = 8u;
 
-struct Label { uint8_t* list; uint8_t* node; int logged; };
+struct Label
+{
+    uint8_t* list;
+    uint8_t* node;
+    int logged;
+};
 Label labels[kLabelLists];
 uint32_t labelNext;
 
@@ -37,14 +43,16 @@ int linked(const uint8_t* parent, const uint8_t* node)
     const uint8_t* child = *reinterpret_cast<uint8_t* const*>(parent + game::kNodeFirstChild);
     for (uint32_t steps = 0; child != nullptr && steps < 256;
          steps++, child = *reinterpret_cast<uint8_t* const*>(child + game::kNodeNext))
-        if (child == node) return 1;
+        if (child == node)
+            return 1;
     return 0;
 }
 
 Label* findLabel(const uint8_t* list)
 {
     for (uint32_t i = 0; i < kLabelLists; i++)
-        if (labels[i].list == list) return &labels[i];
+        if (labels[i].list == list)
+            return &labels[i];
     return nullptr;
 }
 
@@ -54,21 +62,25 @@ Label* findLabel(const uint8_t* list)
 uint8_t* labelOf(uint8_t* list)
 {
     uint8_t* row0 = list + game::kHudRow0;
-    if (*reinterpret_cast<uint8_t* const*>(row0 + game::kNodeContext) == nullptr) return nullptr;
+    if (*reinterpret_cast<uint8_t* const*>(row0 + game::kNodeContext) == nullptr)
+        return nullptr;
     Label* l = findLabel(list);
     if (l == nullptr)
     {
-        uint8_t* node = static_cast<uint8_t*>(HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, game::kTextNodeSize));
-        if (node == nullptr) return nullptr;
+        uint8_t* node = static_cast<uint8_t*>(
+            HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, game::kTextNodeSize));
+        if (node == nullptr)
+            return nullptr;
         l = &labels[labelNext++ % kLabelLists];
         l->list = list;
         l->node = node;
         l->logged = 0;
     }
     uint8_t* node = l->node;
-    if (*reinterpret_cast<uint8_t* const*>(node + game::kNodeParent) == row0 && linked(row0, node)) return node;
+    if (*reinterpret_cast<uint8_t* const*>(node + game::kNodeParent) == row0 && linked(row0, node))
+        return node;
 
-    static const float kColor[3] = { 1.0f, 0.984f, 0.847f }; // the row names' (0x21E2D20, y z w)
+    static const float kColor[3] = {1.0f, 0.984f, 0.847f}; // the row names' (0x21E2D20, y z w)
     memset(node, 0, game::kTextNodeSize);
     game::textInit(node);
     // the font comes from the context: the list's
@@ -83,8 +95,12 @@ uint8_t* labelOf(uint8_t* list)
     game::nodeSetVisible(node, 0);
     game::nodeAddChild(row0, node, 0);
     l->logged = 0;
-    LOG_ONCE(logs::kLabel, "page label made: list %p, first row %p, node %p, context %p", static_cast<void*>(list),
-             static_cast<void*>(row0), static_cast<void*>(node), *reinterpret_cast<void* const*>(row0 + game::kNodeContext));
+    LOG_ONCE(logs::kLabel,
+             "page label made: list %p, first row %p, node %p, context %p",
+             static_cast<void*>(list),
+             static_cast<void*>(row0),
+             static_cast<void*>(node),
+             *reinterpret_cast<void* const*>(row0 + game::kNodeContext));
     return node;
 }
 
@@ -103,7 +119,8 @@ void logRows(const uint8_t* list)
     static uint32_t last[kHudRows][2];
     static uint64_t window;
     uint64_t now = game::clockNow();
-    if (now == 0 || now >= viewUntil) return;
+    if (now == 0 || now >= viewUntil)
+        return;
     int first = window != viewUntil; // the first frame after a change: every row of the list
     window = viewUntil;
     const uint8_t* local = pages::localList();
@@ -112,9 +129,13 @@ void logRows(const uint8_t* list)
     {
         const uint8_t* record;
         int armed = hand::armedRow(&record);
-        LOG_ONCE(logs::kRows, "HUD after the change: in-hand record's row %d (type %u), list +227100 %d, +227104 %d", armed + 1,
-                 record != nullptr ? game::get32(record + hand::kArmedType) : 0, static_cast<int>(game::get32(list + 227100u)),
-                 static_cast<int>(game::get32(list + 227104u)));
+        LOG_ONCE(
+            logs::kRows,
+            "HUD after the change: in-hand record's row %d (type %u), list +227100 %d, +227104 %d",
+            armed + 1,
+            record != nullptr ? game::get32(record + hand::kArmedType) : 0,
+            static_cast<int>(game::get32(list + 227100u)),
+            static_cast<int>(game::get32(list + 227104u)));
     }
     for (uint32_t r = 0; r < kHudRows && r < count; r++)
     {
@@ -126,10 +147,18 @@ void logRows(const uint8_t* list)
         int changed = last[r][0] != type || last[r][1] != state;
         last[r][0] = type;
         last[r][1] = state;
-        if (!first && !changed) continue;
-        LOG_ONCE(logs::kRows, "HUD row %u: entry %u, type %u, state %u, flash %d ms, call-in left %d ms (page %u)", r + 1,
-                 game::get32(row + kRowIndex) + 1, type, state, static_cast<int>(flash * 1000.0f),
-                 static_cast<int>(left * 1000.0f), pager.page + 1);
+        if (!first && !changed)
+            continue;
+        LOG_ONCE(
+            logs::kRows,
+            "HUD row %u: entry %u, type %u, state %u, flash %d ms, call-in left %d ms (page %u)",
+            r + 1,
+            game::get32(row + kRowIndex) + 1,
+            type,
+            state,
+            static_cast<int>(flash * 1000.0f),
+            static_cast<int>(left * 1000.0f),
+            pager.page + 1);
     }
 }
 
@@ -143,23 +172,30 @@ void parkAsk(uint32_t shown)
     static ULONGLONG last;
     static uint8_t copy[game::kLoadoutSize];
     uint32_t parks = pager.parks;
-    if (!parkOk || !pager.active || parks == 0 || parks > game::kGameListMax || !inMission) return;
+    if (!parkOk || !pager.active || parks == 0 || parks > game::kGameListMax || !inMission)
+        return;
     const uint8_t* cmp = reinterpret_cast<const uint8_t*>(hfGame + rva::kListUpdate + 14);
     int32_t disp;
     memcpy(&disp, cmp + 3, 4);
-    if (shown == game::get32(cmp + 7 + disp)) return;
+    if (shown == game::get32(cmp + 7 + disp))
+        return;
     ULONGLONG ms = GetTickCount64();
-    if (ms - last < game::kParkEveryMs) return;
+    if (ms - last < game::kParkEveryMs)
+        return;
     last = ms;
     const uint8_t* list = pages::localList();
-    const uint8_t* stratagems = *reinterpret_cast<const uint8_t* const*>(hfGame + rva::kGStratagems);
-    if (list == nullptr || stratagems == nullptr) return;
+    const uint8_t* stratagems =
+        *reinterpret_cast<const uint8_t* const*>(hfGame + rva::kGStratagems);
+    if (list == nullptr || stratagems == nullptr)
+        return;
     memcpy(copy, list, game::kLoadoutSize);
     memset(copy + game::kLoadoutSlots, 0, game::kGameListMax * game::kLoadoutSlot);
-    for (uint32_t c = 0; c < parks; c++) memcpy(copy + game::kLoadoutSlots + c * game::kLoadoutSlot, pager.parkState[c], 8);
+    for (uint32_t c = 0; c < parks; c++)
+        memcpy(copy + game::kLoadoutSlots + c * game::kLoadoutSlot, pager.parkState[c], 8);
     game::put32(copy + game::kLoadoutCount, parks);
     for (uint32_t c = 0; c < parks; c++)
-        if (!pager.parkGone[c] && game::get32(copy + game::kLoadoutSlots + c * game::kLoadoutSlot) != 0)
+        if (!pager.parkGone[c] &&
+            game::get32(copy + game::kLoadoutSlots + c * game::kLoadoutSlot) != 0)
             pager.parkWant[c] = game::available(stratagems, copy, c) != 0;
 }
 
@@ -179,7 +215,8 @@ constexpr uint32_t kRowLinger = 14080u; // float seconds
 void settleRows(uint8_t* list)
 {
     LONG rows = flashRows;
-    if (rows == 0 || list == nullptr) return;
+    if (rows == 0 || list == nullptr)
+        return;
     if (GetTickCount64() > static_cast<ULONGLONG>(flashUntil))
     {
         InterlockedAnd(&flashRows, ~rows);
@@ -192,17 +229,27 @@ void settleRows(uint8_t* list)
         float flash, linger;
         memcpy(&flash, row + kRowFlash, 4);
         memcpy(&linger, row + kRowLinger, 4);
-        if (entry >= game::kGameListMax || ((rows >> entry) & 1) == 0) continue;
+        if (entry >= game::kGameListMax || ((rows >> entry) & 1) == 0)
+            continue;
         if (flash > 0.0f)
         {
-            LOG_ONCE(logs::kHud, "HUD row %u (entry %u, state %u): its flash of %d ms cleared after the change", r + 1,
-                     entry + 1, game::get32(row + kRowState), static_cast<int>(flash * 1000.0f));
+            LOG_ONCE(logs::kHud,
+                     "HUD row %u (entry %u, state %u): its flash of %d ms cleared after the change",
+                     r + 1,
+                     entry + 1,
+                     game::get32(row + kRowState),
+                     static_cast<int>(flash * 1000.0f));
             memset(row + kRowFlash, 0, 4);
         }
         if (linger > 0.0f)
         {
-            LOG_ONCE(logs::kHud, "HUD row %u (entry %u, state %u): its linger of %d ms cleared after the change", r + 1,
-                     entry + 1, game::get32(row + kRowState), static_cast<int>(linger * 1000.0f));
+            LOG_ONCE(
+                logs::kHud,
+                "HUD row %u (entry %u, state %u): its linger of %d ms cleared after the change",
+                r + 1,
+                entry + 1,
+                game::get32(row + kRowState),
+                static_cast<int>(linger * 1000.0f));
             memset(row + kRowLinger, 0, 4);
         }
     }
@@ -223,7 +270,8 @@ namespace label
 void setText(uint8_t* node, const char* text)
 {
     char* now = reinterpret_cast<char*>(node) + game::kTextBuffer;
-    if (strcmp(now, text) == 0) return;
+    if (strcmp(now, text) == 0)
+        return;
     lstrcpynA(now, text, game::kTextMax);
     uint64_t cache = game::get64(node + game::kTextCache);
     if (cache != 0)
@@ -243,19 +291,23 @@ void listUpdateHook(uint8_t* list, float a, uint32_t b, float c)
     parkAsk(b);
     if (list != nullptr && list[game::kHudListOpen] != 0)
         InterlockedExchange64(&listSeen, static_cast<LONG64>(GetTickCount64()));
-    if (list != nullptr && pager.active) logRows(list);
-    if (list == nullptr || !labelOk) return;
+    if (list != nullptr && pager.active)
+        logRows(list);
+    if (list == nullptr || !labelOk)
+        return;
     int show = pager.active && pager.pages >= 2 && list[game::kHudListOpen] != 0;
     if (!show)
     {
         Label* l = findLabel(list);
         if (l != nullptr &&
-            game::get64(l->node + game::kNodeParent) == static_cast<uint64_t>(reinterpret_cast<uintptr_t>(list + game::kHudRow0)))
+            game::get64(l->node + game::kNodeParent) ==
+                static_cast<uint64_t>(reinterpret_cast<uintptr_t>(list + game::kHudRow0)))
             game::nodeSetVisible(l->node, 0);
         return;
     }
     uint8_t* node = labelOf(list);
-    if (node == nullptr) return;
+    if (node == nullptr)
+        return;
     char text[24];
     wsprintfA(text, "%u/%u", pager.page + 1, pager.pages);
     setText(node, text);
@@ -268,8 +320,12 @@ void listUpdateHook(uint8_t* list, float a, uint32_t b, float c)
         float size[2], row[2];
         memcpy(size, node + game::kNodeSizeX, 8);
         memcpy(row, list + game::kHudRow0 + game::kNodeSizeX, 8);
-        LOG_ONCE(logs::kLabel, "page label shows \"%s\": its size %d x %d, the first row's %d x %d", text,
-                 static_cast<int>(size[0]), static_cast<int>(size[1]), static_cast<int>(row[0]),
+        LOG_ONCE(logs::kLabel,
+                 "page label shows \"%s\": its size %d x %d, the first row's %d x %d",
+                 text,
+                 static_cast<int>(size[0]),
+                 static_cast<int>(size[1]),
+                 static_cast<int>(row[0]),
                  static_cast<int>(row[1]));
     }
 }

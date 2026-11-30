@@ -1,4 +1,5 @@
 #pragma once
+
 #include "mss.hpp"
 #include "mss_game.hpp"
 #include "mss_state.hpp"
@@ -15,7 +16,7 @@ struct Pager
     uint32_t items; // the picks, then the entries taken in during the mission (page_added)
     uint32_t perPage, pages, page;
     uint32_t inRecord; // the picks the record went to the mission with (page 1 at ready-up)
-    int checked;       // those picks were seen in the local player's list (the record was this player's)
+    int checked; // those picks were seen in the local player's list (the record was this player's)
     uint32_t fixedTypes[game::kGameListMax], fixed; // the game's entries at ready-up, on every page
     // each item's entry at ready-up (or when it was taken in)
     uint8_t fresh[kMaxItems][game::kLoadoutSlot];
@@ -34,8 +35,8 @@ struct Pager
     uint8_t parkFresh[game::kGameListMax][game::kLoadoutSlot]; // its entry at ready-up
     // its entry now (in the list: as of the last change)
     uint8_t parkState[game::kGameListMax][game::kLoadoutSlot];
-    uint8_t parkIn[game::kGameListMax];   // put in the list by the last change
-    uint8_t parkGone[game::kGameListMax]; // used up during the mission
+    uint8_t parkIn[game::kGameListMax];    // put in the list by the last change
+    uint8_t parkGone[game::kGameListMax];  // used up during the mission
     uint8_t parkRearm[game::kGameListMax]; // as rearm, for a parked entry
     // the game would show it now (label::parkAsk, in the HUD list's update)
     volatile uint8_t parkWant[game::kGameListMax];
@@ -57,7 +58,10 @@ extern volatile LONG inMission;
 namespace pages
 {
 
-inline uint32_t entryType(const uint8_t* list, uint32_t i) { return game::get32(list + game::kLoadoutSlots + i * game::kLoadoutSlot); }
+inline uint32_t entryType(const uint8_t* list, uint32_t i)
+{
+    return game::get32(list + game::kLoadoutSlots + i * game::kLoadoutSlot);
+}
 
 } // namespace pages
 
@@ -73,7 +77,10 @@ namespace pages
 
 uint8_t* localList();
 
-inline uint32_t firstOf(uint32_t page) { return page * globals::pager.perPage; }
+inline uint32_t firstOf(uint32_t page)
+{
+    return page * globals::pager.perPage;
+}
 
 uint32_t endOf(uint32_t page);
 int selectable(uint32_t type);

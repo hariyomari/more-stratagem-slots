@@ -25,9 +25,12 @@
 //   LoadoutScreen_CommitSlotsToLoadout(P, loadout) 0x18966A0 clears the record's slots and writes
 //   the four back, each with its uses (base + ship upgrades).
 #pragma once
-#include <cstdio>
-#include <cstring>
-#include <windows.h>
+
 #include "hellforge_mod.h"
 #include "mod-kit/hmk.hpp"
 #include "more_stratagem_slots.h"
+
+#include <windows.h>
+
+#include <cstdio>
+#include <cstring>

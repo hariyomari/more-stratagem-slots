@@ -1,5 +1,6 @@
 // ---- the extra widgets --------------------------------------------------------------------------
 #include "mss_lo_panels.hpp"
+
 #include "mss_game.hpp"
 #include "mss_state.hpp"
 
@@ -13,7 +14,8 @@ namespace panels
 Panel* find(const uint8_t* panel)
 {
     for (uint32_t i = 0; i < panelCount; i++)
-        if (panelTable[i].panel == panel) return &panelTable[i];
+        if (panelTable[i].panel == panel)
+            return &panelTable[i];
     return nullptr;
 }
 
@@ -24,21 +26,30 @@ Panel* find(const uint8_t* panel)
 Panel* add(uint8_t* panel)
 {
     Panel* p = find(panel);
-    if (p != nullptr) return p;
+    if (p != nullptr)
+        return p;
     uint8_t* widgets = static_cast<uint8_t*>(
-        VirtualAlloc(nullptr, static_cast<size_t>(game::kMaxExtra) * game::kWidgetSize + game::kStripBytes + game::kCtlBytes,
-                     MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+        VirtualAlloc(nullptr,
+                     static_cast<size_t>(game::kMaxExtra) * game::kWidgetSize + game::kStripBytes +
+                         game::kCtlBytes,
+                     MEM_COMMIT | MEM_RESERVE,
+                     PAGE_READWRITE));
     if (widgets == nullptr)
     {
-        LOG_ONCE(logs::kBuild, "could not allocate the extra slot widgets (error %lu)", GetLastError());
+        LOG_ONCE(logs::kBuild,
+                 "could not allocate the extra slot widgets (error %lu)",
+                 GetLastError());
         return nullptr;
     }
-    if (panelCount < game::kMaxPanels) p = &panelTable[panelCount++];
+    if (panelCount < game::kMaxPanels)
+        p = &panelTable[panelCount++];
     else
     {
         p = &panelTable[evictNext];
         evictNext = (evictNext + 1) % game::kMaxPanels;
-        LOG_ONCE(logs::kBuild, "panel table full: panel %p's entry goes to %p", static_cast<void*>(p->panel),
+        LOG_ONCE(logs::kBuild,
+                 "panel table full: panel %p's entry goes to %p",
+                 static_cast<void*>(p->panel),
                  static_cast<void*>(panel));
     }
     p->panel = panel;

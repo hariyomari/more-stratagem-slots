@@ -1,5 +1,6 @@
 // ---- state --------------------------------------------------------------------------------------
 #include "mss_state.hpp"
+
 #include "mss_game.hpp"
 
 using game::ActivateFn;
@@ -33,11 +34,11 @@ const HfApi* hfApi;
 HfMod* hfMod;
 uintptr_t hfGame;
 uint32_t slots = 8, extra = 4; // the count in force
-int foldSet = 1;       // collapse: loadouts of many rows have the fold strip
-uint32_t foldRows = 2; // collapse_rows: from this many rows
-int foldAnimate = 1;   // collapse_animate: the rows open and close over game::kFoldSeconds
-int foldOn;            // the strip's code matched
-int frameOn;           // its outline's code matched
+int foldSet = 1;               // collapse: loadouts of many rows have the fold strip
+uint32_t foldRows = 2;         // collapse_rows: from this many rows
+int foldAnimate = 1;           // collapse_animate: the rows open and close over game::kFoldSeconds
+int foldOn;                    // the strip's code matched
+int frameOn;                   // its outline's code matched
 
 } // namespace globals
 
@@ -156,10 +157,10 @@ namespace globals
 int parkOk;          // parking's code matched, and the label's hook and the Eagles' are there
 int activatingLocal; // inside the game's activation of a local player's stratagem
 uint32_t keyPrev = 'Q', keyNext = 'E'; // virtual-key codes
-int wheelOn = 1; // page_wheel: the mouse wheel changes pages too
-int wheelInvert; // page_wheel_invert: wheel up is the previous page
-int pageLock;    // page_lock: no page change while a stratagem of the page is called in or in hand
-int followOk;    // the in-hand record's code matched, so the pages can follow a stratagem in hand
+int wheelOn = 1;                       // page_wheel: the mouse wheel changes pages too
+int wheelInvert;                       // page_wheel_invert: wheel up is the previous page
+int pageLock; // page_lock: no page change while a stratagem of the page is called in or in hand
+int followOk; // the in-hand record's code matched, so the pages can follow a stratagem in hand
 
 } // namespace globals
 
@@ -175,7 +176,7 @@ namespace globals
 
 // the local player's u32 id as the in-hand record's twin holds it, 0 until seen
 uint32_t localPlayer;
-int pageAdded = 1;    // page_added: loadout stratagems other mods add to the list go in the pages too
+int pageAdded = 1; // page_added: loadout stratagems other mods add to the list go in the pages too
 // page_rearm: Eagle Rearm shows on every page, not only on those that hold an Eagle
 int pageRearm = 1;
 volatile LONG64 listSeen; // GetTickCount64 when the list's update last saw it open

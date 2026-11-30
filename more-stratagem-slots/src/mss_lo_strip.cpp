@@ -1,9 +1,10 @@
 // ---- the fold strip -----------------------------------------------------------------------------
 #include "mss_lo_strip.hpp"
-#include "mss_game.hpp"
-#include "mss_state.hpp"
-#include "mss_mi_label.hpp"
+
 #include "mss_apply.hpp"
+#include "mss_game.hpp"
+#include "mss_mi_label.hpp"
+#include "mss_state.hpp"
 
 using globals::foldOn;
 using globals::foldSet;
@@ -55,16 +56,24 @@ namespace strip
 // colours.
 void draw(Panel* p)
 {
-    if (!p->stripOk) return;
+    if (!p->stripOk)
+        return;
     char text[24];
     wsprintfA(text, isFolded(p) ? "SHOW [+%u]" : "HIDE [-%u]", p->extra);
     label::setText(p->strip + game::kStripText, text);
     int look = p->stripFocus ? 2 : p->stripHover ? 1 : 0;
-    if (look == p->stripLook) return;
+    if (look == p->stripLook)
+        return;
     p->stripLook = look;
-    static const float kText[3][3] = { { 0.694f, 0.694f, 0.694f }, { 1.0f, 1.0f, 1.0f }, { 1.0f, 0.914f, 0.0f } };
-    static const float kFill[3][3] = { { 0.141f, 0.141f, 0.141f }, { 0.2f, 0.2f, 0.2f }, { 0.2f, 0.2f, 0.2f } };
-    static const float kFrame[3][3] = { { 0.4f, 0.4f, 0.4f }, { 1.0f, 1.0f, 1.0f }, { 1.0f, 0.914f, 0.0f } };
+    static const float kText[3][3] = {{0.694f, 0.694f, 0.694f},
+                                      {1.0f, 1.0f, 1.0f},
+                                      {1.0f, 0.914f, 0.0f}};
+    static const float kFill[3][3] = {{0.141f, 0.141f, 0.141f},
+                                      {0.2f, 0.2f, 0.2f},
+                                      {0.2f, 0.2f, 0.2f}};
+    static const float kFrame[3][3] = {{0.4f, 0.4f, 0.4f},
+                                       {1.0f, 1.0f, 1.0f},
+                                       {1.0f, 0.914f, 0.0f}};
     game::nodeSetColor(p->strip + game::kStripText, kText[look]);
     game::nodeSetColor(p->strip + game::kStripFill, kFill[look]);
     if (frameOn)
@@ -84,21 +93,31 @@ void build(Panel* p, uint64_t want, const char* how)
 {
     p->stripBuilt = p->stripOk = p->stripFocus = p->stripHover = 0;
     p->stripLook = -1;
-    if (!foldOn || !foldSet) return;
-    uint8_t *box = p->strip, *fill = box + game::kStripFill, *text = box + game::kStripText, *frame = box + game::kStripFrame;
+    if (!foldOn || !foldSet)
+        return;
+    uint8_t *box = p->strip, *fill = box + game::kStripFill, *text = box + game::kStripText,
+            *frame = box + game::kStripFrame;
     memset(box, 0, game::kStripBytes);
     game::nodeInit(box, game::kNodeKindBox);
     game::nodeInit(fill, game::kNodeKindFill);
     game::put32(fill + game::kFillImage, 0xFFFFFFFFu);
     game::textInit(text);
-    if (frameOn) game::frameInit(frame, game::kLayerCardFrame);
-    if (game::get64(box + game::kNodeContext) != want || game::get64(fill + game::kNodeContext) != want || game::get64(text + game::kNodeContext) != want ||
+    if (frameOn)
+        game::frameInit(frame, game::kLayerCardFrame);
+    if (game::get64(box + game::kNodeContext) != want ||
+        game::get64(fill + game::kNodeContext) != want ||
+        game::get64(text + game::kNodeContext) != want ||
         // (the frame's images are made in the same call)
         (frameOn && game::get64(frame + game::kNodeContext) != want))
     {
-        LOG_ONCE(logs::kBuild, "panel %p (%s): the fold strip got UI context %llx, the game's slots have %llx; no strip, "
-                 "every row shows", static_cast<void*>(p->panel), how,
-                 static_cast<unsigned long long>(game::get64(box + game::kNodeContext)), static_cast<unsigned long long>(want));
+        LOG_ONCE(
+            logs::kBuild,
+            "panel %p (%s): the fold strip got UI context %llx, the game's slots have %llx; no strip, "
+            "every row shows",
+            static_cast<void*>(p->panel),
+            how,
+            static_cast<unsigned long long>(game::get64(box + game::kNodeContext)),
+            static_cast<unsigned long long>(want));
         return;
     }
     game::nodeSetSize(box, game::vec2(game::kStripWidth, game::kStripHeight));
@@ -133,7 +152,10 @@ void build(Panel* p, uint64_t want, const char* how)
     p->stripPos = p->stripOk ? 1.0f : 0.0f;
     p->stripTick = 0;
     draw(p);
-    LOG_ONCE(logs::kFold, "panel %p (%s): fold strip linked, %s%s", static_cast<void*>(p->panel), how,
+    LOG_ONCE(logs::kFold,
+             "panel %p (%s): fold strip linked, %s%s",
+             static_cast<void*>(p->panel),
+             how,
              p->folded ? "folded" : "unfolded",
              p->stripOk ? "" : " (not in use at this count)");
 }

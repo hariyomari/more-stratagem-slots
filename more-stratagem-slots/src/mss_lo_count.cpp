@@ -1,14 +1,15 @@
 // ---- the count control --------------------------------------------------------------------------
 #include "mss_lo_count.hpp"
+
+#include "mss_apply.hpp"
 #include "mss_game.hpp"
-#include "mss_state.hpp"
 #include "mss_lo_strip.hpp"
 #include "mss_mi_label.hpp"
-#include "mss_apply.hpp"
+#include "mss_state.hpp"
 
 using globals::ctlClicked;
-using globals::ctlEditSeen;
 using globals::ctlEditing;
+using globals::ctlEditSeen;
 using globals::ctlWheelSteps;
 using globals::ctlWheelUntil;
 using globals::foldOn;
@@ -29,14 +30,21 @@ char ctlTyped[4]; // the digits typed so far
 // look: 0 plain, 1 hovered, 2 being typed into (yellow), 3 off (grey).
 void drawPart(Panel* p, int part, int look)
 {
-    if (look == p->ctlLooks[part]) return;
+    if (look == p->ctlLooks[part])
+        return;
     p->ctlLooks[part] = look;
-    static const float kText[4][3] = { { 0.694f, 0.694f, 0.694f }, { 1.0f, 1.0f, 1.0f }, { 1.0f, 0.914f, 0.0f },
-                                       { 0.35f, 0.35f, 0.35f } };
-    static const float kFill[4][3] = { { 0.141f, 0.141f, 0.141f }, { 0.2f, 0.2f, 0.2f }, { 0.2f, 0.2f, 0.2f },
-                                       { 0.141f, 0.141f, 0.141f } };
-    static const float kFrame[4][3] = { { 0.4f, 0.4f, 0.4f }, { 1.0f, 1.0f, 1.0f }, { 1.0f, 0.914f, 0.0f },
-                                        { 0.25f, 0.25f, 0.25f } };
+    static const float kText[4][3] = {{0.694f, 0.694f, 0.694f},
+                                      {1.0f, 1.0f, 1.0f},
+                                      {1.0f, 0.914f, 0.0f},
+                                      {0.35f, 0.35f, 0.35f}};
+    static const float kFill[4][3] = {{0.141f, 0.141f, 0.141f},
+                                      {0.2f, 0.2f, 0.2f},
+                                      {0.2f, 0.2f, 0.2f},
+                                      {0.141f, 0.141f, 0.141f}};
+    static const float kFrame[4][3] = {{0.4f, 0.4f, 0.4f},
+                                       {1.0f, 1.0f, 1.0f},
+                                       {1.0f, 0.914f, 0.0f},
+                                       {0.25f, 0.25f, 0.25f}};
     uint8_t* base = p->ctl + CTL_PART(part);
     game::nodeSetColor(base + game::kCtlPartText, kText[look]);
     game::nodeSetColor(base + game::kCtlPartFill, kFill[look]);
@@ -53,14 +61,17 @@ void drawPart(Panel* p, int part, int look)
 // One part of the bar. 0 when one of its nodes got another UI context than `want`.
 int buildPart(uint8_t* bar, int part, float x, float width, uint64_t want)
 {
-    uint8_t *box = bar + CTL_PART(part), *fill = box + game::kCtlPartFill, *text = box + game::kCtlPartText,
-            *frame = box + game::kCtlPartFrame;
+    uint8_t *box = bar + CTL_PART(part), *fill = box + game::kCtlPartFill,
+            *text = box + game::kCtlPartText, *frame = box + game::kCtlPartFrame;
     game::nodeInit(box, game::kNodeKindBox);
     game::nodeInit(fill, game::kNodeKindFill);
     game::put32(fill + game::kFillImage, 0xFFFFFFFFu);
     game::textInit(text);
-    if (frameOn) game::frameInit(frame, game::kLayerCardFrame);
-    if (game::get64(box + game::kNodeContext) != want || game::get64(fill + game::kNodeContext) != want || game::get64(text + game::kNodeContext) != want ||
+    if (frameOn)
+        game::frameInit(frame, game::kLayerCardFrame);
+    if (game::get64(box + game::kNodeContext) != want ||
+        game::get64(fill + game::kNodeContext) != want ||
+        game::get64(text + game::kNodeContext) != want ||
         (frameOn && game::get64(frame + game::kNodeContext) != want))
         return 0;
     game::nodeSetSize(box, game::vec2(width, game::kStripHeight));
@@ -99,21 +110,28 @@ void editKeys()
         uint32_t key = 0;
         AcquireSRWLockExclusive(&typedLock);
         int any = typedTail != typedHead;
-        if (any) key = typedKeys[typedTail++ % 16];
+        if (any)
+            key = typedKeys[typedTail++ % 16];
         ReleaseSRWLockExclusive(&typedLock);
-        if (!any) break;
-        if (!ctlEditing) continue;
-        int digit = key >= '0' && key <= '9' ? static_cast<int>(key - '0') : key >= VK_NUMPAD0 && key <= VK_NUMPAD9 ?
-                    static_cast<int>(key - VK_NUMPAD0) : -1;
+        if (!any)
+            break;
+        if (!ctlEditing)
+            continue;
+        int digit = key >= '0' && key <= '9'                 ? static_cast<int>(key - '0')
+                    : key >= VK_NUMPAD0 && key <= VK_NUMPAD9 ? static_cast<int>(key - VK_NUMPAD0)
+                                                             : -1;
         size_t len = strlen(ctlTyped);
         if (digit >= 0 && len < 2)
         {
             ctlTyped[len] = static_cast<char>('0' + digit);
             ctlTyped[len + 1] = 0;
         }
-        else if (key == VK_BACK && len > 0) ctlTyped[len - 1] = 0;
-        else if (key == VK_RETURN) control::editEnd(1);
-        else if (key == VK_ESCAPE) control::editEnd(0);
+        else if (key == VK_BACK && len > 0)
+            ctlTyped[len - 1] = 0;
+        else if (key == VK_RETURN)
+            control::editEnd(1);
+        else if (key == VK_ESCAPE)
+            control::editEnd(0);
     }
 }
 
@@ -130,8 +148,8 @@ namespace globals
 
 // GetTickCount64: the mouse hook takes the wheel for the bar until then
 volatile LONG64 ctlWheelUntil;
-volatile LONG ctlWheelSteps;   // + up, - down
-volatile LONG ctlEditing; // the count is being typed, so the keyboard hook takes every key
+volatile LONG ctlWheelSteps; // + up, - down
+volatile LONG ctlEditing;    // the count is being typed, so the keyboard hook takes every key
 // GetTickCount64 of the last update that saw it (the hook lets go 250 ms on)
 volatile LONG64 ctlEditSeen;
 
@@ -154,17 +172,25 @@ namespace control
 
 void draw(Panel* p)
 {
-    if (!p->ctlOk) return;
+    if (!p->ctlOk)
+        return;
     char text[8];
-    if (ctlEditing) wsprintfA(text, "%s_", ctlTyped);
-    else wsprintfA(text, "%u", slots);
+    if (ctlEditing)
+        wsprintfA(text, "%s_", ctlTyped);
+    else
+        wsprintfA(text, "%u", slots);
     // only when it changed
     label::setText(p->ctl + CTL_PART(game::kCtlCountPart) + game::kCtlPartText, text);
     int locked = settings::countLocked();
     int minusOn = !locked && slots > game::kGameSlots, plusOn = !locked && slots < game::kMaxSlots;
     drawPart(p, game::kCtlMinusPart, !minusOn ? 3 : p->ctlHover == game::kCtlMinusPart ? 1 : 0);
     drawPart(p, game::kCtlPlusPart, !plusOn ? 3 : p->ctlHover == game::kCtlPlusPart ? 1 : 0);
-    drawPart(p, game::kCtlCountPart, locked ? 3 : ctlEditing ? 2 : p->ctlHover == game::kCtlCountPart ? 1 : 0);
+    drawPart(p,
+             game::kCtlCountPart,
+             locked                               ? 3
+             : ctlEditing                         ? 2
+             : p->ctlHover == game::kCtlCountPart ? 1
+                                                  : 0);
 }
 
 void build(Panel* p, uint64_t want, const char* how)
@@ -172,17 +198,25 @@ void build(Panel* p, uint64_t want, const char* how)
     p->ctlOk = p->ctlShown = 0;
     p->ctlHover = -1;
     p->ctlLooks[0] = p->ctlLooks[1] = p->ctlLooks[2] = -1;
-    if (!foldOn) return; // the strip's code, for boxes, rectangles and text
+    if (!foldOn)
+        return; // the strip's code, for boxes, rectangles and text
     uint8_t* bar = p->ctl;
     memset(bar, 0, game::kCtlBytes);
     game::nodeInit(bar, game::kNodeKindBox);
     const float gap = game::kSlotPitch - 80.0f; // 5, as between two slots
-    if (game::get64(bar + game::kNodeContext) != want || !buildPart(bar, game::kCtlMinusPart, 0.0f, game::kCtlBtn, want) ||
-        !buildPart(bar, game::kCtlCountPart, game::kCtlBtn + gap, game::kStripWidth - 2.0f * (game::kCtlBtn + gap), want) ||
+    if (game::get64(bar + game::kNodeContext) != want ||
+        !buildPart(bar, game::kCtlMinusPart, 0.0f, game::kCtlBtn, want) ||
+        !buildPart(bar,
+                   game::kCtlCountPart,
+                   game::kCtlBtn + gap,
+                   game::kStripWidth - 2.0f * (game::kCtlBtn + gap),
+                   want) ||
         !buildPart(bar, game::kCtlPlusPart, game::kStripWidth - game::kCtlBtn, game::kCtlBtn, want))
     {
-        LOG_ONCE(logs::kBuild, "panel %p (%s): the count control got another UI context; none",
-                 static_cast<void*>(p->panel), how);
+        LOG_ONCE(logs::kBuild,
+                 "panel %p (%s): the count control got another UI context; none",
+                 static_cast<void*>(p->panel),
+                 how);
         return;
     }
     game::nodeSetSize(bar, game::vec2(game::kStripWidth, game::kStripHeight));
@@ -201,12 +235,14 @@ void build(Panel* p, uint64_t want, const char* how)
 // sees it, Windows keys and Alt+Tab aside. It lets go by itself if the card stops updating.
 void editEnd(int keep)
 {
-    if (!ctlEditing) return;
+    if (!ctlEditing)
+        return;
     InterlockedExchange(&ctlEditing, 0);
     if (keep && ctlTyped[0] != 0)
     {
         uint32_t n = 0;
-        for (const char* d = ctlTyped; *d; d++) n = n * 10 + static_cast<uint32_t>(*d - '0');
+        for (const char* d = ctlTyped; *d; d++)
+            n = n * 10 + static_cast<uint32_t>(*d - '0');
         n = n < game::kGameSlots ? game::kGameSlots : n > game::kMaxSlots ? game::kMaxSlots : n;
         settings::setCount(n);
         // a number put in: the stratagem picker's sound for a pick
@@ -223,33 +259,44 @@ void update(Panel* p, uint8_t* cursor, uint8_t cursorOff)
     // frame back, and flicker.
     int waiting = (game::get32(p->ctl + game::kNodeFlags) & game::kNodeUnplaced) != 0;
     for (int part = 0; part < 3 && !waiting; part++)
-        waiting = (game::get32(p->ctl + CTL_PART(part) + game::kNodeFlags) & game::kNodeUnplaced) != 0 ||
-                  (frameOn && (game::get32(p->ctl + CTL_PART(part) + game::kCtlPartFrame + game::kNodeFlags) & game::kNodeUnplaced) != 0);
+        waiting =
+            (game::get32(p->ctl + CTL_PART(part) + game::kNodeFlags) & game::kNodeUnplaced) != 0 ||
+            (frameOn &&
+             (game::get32(p->ctl + CTL_PART(part) + game::kCtlPartFrame + game::kNodeFlags) &
+              game::kNodeUnplaced) != 0);
     int over = waiting ? p->ctlHover : -1;
     if (!waiting && !cursorOff)
         for (int part = 0; part < 3 && over < 0; part++)
-            if (game::cursorOver(cursor, p->ctl + CTL_PART(part), 0)) over = part;
-    if (cursorOff) over = -1;
+            if (game::cursorOver(cursor, p->ctl + CTL_PART(part), 0))
+                over = part;
+    if (cursorOff)
+        over = -1;
     // onto a part: a slot's hover sound
-    if (over >= 0 && over != p->ctlHover) game::playSound(0, game::kSoundMove);
+    if (over >= 0 && over != p->ctlHover)
+        game::playSound(0, game::kSoundMove);
     p->ctlHover = over;
     int locked = settings::countLocked();
-    if (locked) editEnd(0);
+    if (locked)
+        editEnd(0);
     ULONGLONG ms = GetTickCount64();
-    InterlockedExchange64(&ctlWheelUntil, over >= 0 && !locked ? static_cast<LONG64>(ms + 250u) : 0);
+    InterlockedExchange64(&ctlWheelUntil,
+                          over >= 0 && !locked ? static_cast<LONG64>(ms + 250u) : 0);
     LONG steps = InterlockedExchange(&ctlWheelSteps, 0);
     if (steps != 0 && !locked)
     {
         editEnd(0);
         int want = static_cast<int>(settings::ownSlots()) + steps;
-        want = want < static_cast<int>(game::kGameSlots) ? static_cast<int>(game::kGameSlots) :
-               want > static_cast<int>(game::kMaxSlots) ? static_cast<int>(game::kMaxSlots) : want;
-        if (settings::setCount(static_cast<uint32_t>(want))) game::playSound(0, game::kSoundMove);
+        want = want < static_cast<int>(game::kGameSlots)  ? static_cast<int>(game::kGameSlots)
+               : want > static_cast<int>(game::kMaxSlots) ? static_cast<int>(game::kMaxSlots)
+                                                          : want;
+        if (settings::setCount(static_cast<uint32_t>(want)))
+            game::playSound(0, game::kSoundMove);
     }
     InterlockedExchange64(&ctlEditSeen, static_cast<LONG64>(ms));
     editKeys();
     // a click anywhere but on the count puts the number in (one on the count is click's)
-    if (InterlockedExchange(&ctlClicked, 0) && ctlEditing && over != game::kCtlCountPart) editEnd(1);
+    if (InterlockedExchange(&ctlClicked, 0) && ctlEditing && over != game::kCtlCountPart)
+        editEnd(1);
     draw(p);
 }
 
@@ -257,11 +304,14 @@ void update(Panel* p, uint8_t* cursor, uint8_t cursorOff)
 int click(Panel* p)
 {
     int part = isShown(p) ? p->ctlHover : -1;
-    if (part != game::kCtlCountPart) editEnd(1);
-    if (part < 0 || settings::countLocked()) return part >= 0;
+    if (part != game::kCtlCountPart)
+        editEnd(1);
+    if (part < 0 || settings::countLocked())
+        return part >= 0;
     if (part == game::kCtlCountPart)
     {
-        if (ctlEditing) editEnd(1);
+        if (ctlEditing)
+            editEnd(1);
         else if (keyboardOk)
         {
             ctlTyped[0] = 0;
@@ -274,7 +324,8 @@ int click(Panel* p)
             game::playSound(0, game::kSoundSelect);
         }
     }
-    else if (settings::setCount(settings::ownSlots() + (part == game::kCtlPlusPart ? 1u : static_cast<uint32_t>(-1))))
+    else if (settings::setCount(settings::ownSlots() +
+                                (part == game::kCtlPlusPart ? 1u : static_cast<uint32_t>(-1))))
         game::playSound(0, game::kSoundPicked); // as a typed number put in
     draw(p);
     return 1;

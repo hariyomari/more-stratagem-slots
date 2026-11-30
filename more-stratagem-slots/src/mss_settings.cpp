@@ -1,5 +1,6 @@
 // ---- settings -----------------------------------------------------------------------------------
 #include "mss_settings.hpp"
+
 #include <type_traits>
 
 using globals::oldFile;
@@ -32,13 +33,22 @@ static_assert(std::has_unique_object_representations_v<Settings>, "Settings has 
 static_assert(offsetof(Settings, menuMods) == offsetof(Settings, menuKey) + sizeof(uint32_t),
               "menu_key's modifiers come right after its key");
 
-void clampAll(Settings* s) { hmk::settings::clamp(kSchema, s); }
+void clampAll(Settings* s)
+{
+    hmk::settings::clamp(kSchema, s);
+}
 
 // Writes globals::own to a temporary file first, then moves it over the settings file.
-int write() { return hmk::settings::write(kSchema, &own, oldFile != 0); }
+int write()
+{
+    return hmk::settings::write(kSchema, &own, oldFile != 0);
+}
 
 // The defaults, then the settings file, then the old file over it when it is there. The settings
 // file is written when the old file was read or it was missing.
-void load() { oldFile = hmk::settings::load(kSchema, &own).legacy; }
+void load()
+{
+    oldFile = hmk::settings::load(kSchema, &own).legacy;
+}
 
 } // namespace settings
