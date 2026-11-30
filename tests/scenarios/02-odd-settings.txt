@@ -1,0 +1,132 @@
+# Settings files with odd values. Each one is read at a start, shown by the menu (opened with the keys shared.ini
+# gave it) and, for some, written back by Apply, which shows every setting as the mod holds it. The menu's key is
+# the first mod's to read, from shared.ini, the settings every hariyomari mod uses.
+game on
+
+# Comments, numbers over their limits, a letter and a digit as keys, on and off in several spellings, unknown keys,
+# the two retired settings and a line without "=".
+write Local\hariyomari\more-stratagem-slots.ini
+# my settings
+; a comment of the other kind = not read
+slots = 99
+collapse = no
+collapse_rows = 1
+collapse_animate = false
+page_prev = a
+page_next = 7
+page_wheel = 0
+page_wheel_invert = on
+page_lock = ON
+page_added = off   # a comment after the value
+page_rearm = OFF
+unknown_key = 5
+page_hold = on
+per_row = 5
+not a setting
+END
+write Local\hariyomari\shared.ini
+menu_key = Ctrl+Shift+M
+END
+load 1
+event game_loaded
+tap insert
+tap ctrl shift m
+frame
+# one change, so that Apply writes the file: eagle rearm on
+quiet on
+click 1170.6 709.63
+click 1097.26 751.14
+quiet off
+tick
+file Local\hariyomari\more-stratagem-slots.ini
+
+# LF line ends, no spaces or tabs around "=", F5 and Plus as keys, a setting given three times, one in capitals,
+# and values that are neither on nor off. A key alone for the menu.
+write Local\hariyomari\more-stratagem-slots.ini lf
+slots=2
+	collapse_rows	=	9
+collapse = yes
+collapse_animate = 1
+page_prev = F5
+page_next = Plus
+page_wheel = false
+page_wheel_invert = 0
+page_lock =
+page_added = nope
+page_rearm = maybe
+slots = 6
+slots = abc
+SLOTS = 20
+END
+write Local\hariyomari\shared.ini lf
+menu_key=f7
+END
+restart
+load 1
+event game_loaded
+tap f7
+frame
+
+# Numbers under their limits and far over them, virtual-key codes as keys (33 is Page Up, 200 is no key at all),
+# and Alt+Minus for the menu.
+write Local\hariyomari\more-stratagem-slots.ini
+slots = 0
+collapse_rows = 12345678901
+page_prev = 33
+page_next = 200
+END
+write Local\hariyomari\shared.ini
+menu_key = Alt+-
+END
+restart
+load 1
+event game_loaded
+tap alt minus
+frame
+quiet on
+click 1117.95 709.63
+click 1097.26 751.14
+quiet off
+tick
+file Local\hariyomari\more-stratagem-slots.ini
+
+# Keys that are not read (a code over 254, hex) leave the defaults. Three modifiers in any order and case, then a
+# modifier the mod does not know, which leaves the line before it in force.
+write Local\hariyomari\more-stratagem-slots.ini
+page_prev = 999
+page_next = 0x41
+END
+write Local\hariyomari\shared.ini
+menu_key = shift+CONTROL+alt+f12
+menu_key = Win+M
+END
+restart
+load 1
+event game_loaded
+tap ctrl shift alt f12
+frame
+
+# "Shift++" is Shift+Plus.
+write Local\hariyomari\shared.ini
+menu_key = Shift++
+END
+restart
+load 1
+event game_loaded
+tap shift plus
+frame
+
+# Esc, and a modifier as the key, are not allowed for the menu: Insert again.
+write Local\hariyomari\shared.ini
+menu_key = Alt+16
+END
+restart
+load 1
+write Local\hariyomari\shared.ini
+menu_key = 27
+END
+restart
+load 1
+event game_loaded
+tap insert
+frame

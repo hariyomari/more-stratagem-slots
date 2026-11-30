@@ -1,6 +1,6 @@
 # What the game ties to a list row
 
-Findings behind 0.2.0's page changes (`more-stratagem-slots/src/stratagem_slots.c`, "the stratagem in hand"). Game
+Findings behind 0.2.0's page changes (`more-stratagem-slots/src/mss_mi_hand.cpp`, "the stratagem in hand"). Game
 build 25480438; the addresses are RVAs in game.dll (the 2026-11-13 dump's base is 0x7FFCF6030000). Read from the dump
 on 2026-11-17, with the mod's session logs of 0.1.4 where it says so. **None of 0.2.0's behaviour has been seen in
 game yet**: what the mod does with these findings is at the end, with what a first session has to show.

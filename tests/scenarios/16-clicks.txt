@@ -1,0 +1,75 @@
+# A button acts when the mouse is let go over it, and looks pressed while held.
+load 1
+game on
+event game_loaded
+tap insert
+quiet on
+frame
+quiet off
+
+# "+" on the slots, pressed: it looks pressed and the count stays.
+mouse 1183 394.8
+press
+frame
+
+# Moved off while held and let go elsewhere: nothing happens.
+mouse 1000 394.8
+frame
+release
+frame
+
+# Pressed and let go over it: 9.
+quiet on
+click 1183 394.8
+quiet off
+frame
+
+# The number takes typing after a click: it shows what is typed, Backspace takes a digit back, and Enter keeps it,
+# within the setting's limits (20 at most).
+quiet on
+click 1144.8 394.8
+quiet off
+keys 1 2
+frame
+keys 0x08 5
+frame
+keys enter
+frame
+
+# Typing that a click elsewhere ends keeps what was typed. Typing that Esc ends drops it.
+quiet on
+click 1144.8 394.8
+quiet off
+keys 9 9
+frame
+quiet on
+click 900 600
+quiet off
+frame
+quiet on
+click 1144.8 394.8
+quiet off
+keys 7
+key down insert
+tick
+key up insert
+tick
+frame
+keys esc
+frame
+
+# Esc closed the menu as well. Opened again.
+tap insert
+quiet on
+frame
+quiet off
+
+# The list's header shows the kit's version under the mouse, and a press on it drags the box and the list.
+mouse 602.5 331
+frame
+press
+frame
+mouse 502.5 300
+frame
+release
+frame

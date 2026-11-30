@@ -1,0 +1,80 @@
+# Two mods with a page each. DLL 1 is the mod and DLL 2 the same build under another file name, id and version, so
+# both pages have the same title and settings file. The game's code is left out, which the menu does not need.
+
+# The first mod to start hosts the menu from its first update. With one mod the list is closed.
+load 1
+event game_loaded
+tick
+tap insert
+frame
+
+# A second mod starts while the menu is open: the list slides out with both.
+load 2
+tick
+quiet on
+frame 9
+quiet off
+frame
+
+# Only the host watches the key. One press closes the one screen, and the next opens it with the list out at once.
+tap insert
+frame
+frame
+tap insert
+frame
+
+# The other mod's entry: its page is drawn in the host's screen, with its own version on the title line and its id
+# in the title's hover card.
+mouse 602.74 443.98
+press
+frame
+release
+frame
+mouse 903.59 331
+frame
+
+# A change on that page is applied and saved by its own mod, at its next update. The host's page keeps its own.
+quiet on
+click 1182.82 394.67
+click 1097.26 751.14
+quiet off
+tick
+frame
+quiet on
+click 602.74 389.45
+quiet off
+frame
+
+# A key row of the other mod's page waits for a key: the host leaves the menu open on its keys.
+quiet on
+click 602.74 443.98
+click 1144.27 537.8
+quiet off
+key down insert
+tick
+key up insert
+tick
+frame
+quiet on
+click 339.49 314.36
+quiet off
+
+# The other mod's close button closes the host's screen.
+mouse 1164.96 751.14
+press
+frame
+release
+frame
+frame
+
+# The host is taken out with the menu open. Its screen closes, and at its next update the other mod hosts: one press
+# opens the menu on its own screen, on its page, with the list closed as it is the only mod.
+tap insert
+quiet on
+frame
+quiet off
+unload 1
+frame
+tick
+tap insert
+frame

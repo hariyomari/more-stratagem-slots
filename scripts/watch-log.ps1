@@ -83,7 +83,7 @@ try {
 
         # Open the log once the session has written it. FileShare.ReadWrite lets HellForge keep writing to it.
         if ($followingId -and -not $reader) {
-            $path = Join-Path $session.Folder $logName
+            $path = Join-Path $session.Folder "game\$logName"
             if (Test-Path $path) {
                 $stream = [System.IO.File]::Open($path, 'Open', 'Read', 'ReadWrite, Delete')
                 $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::UTF8)

@@ -1,0 +1,53 @@
+# The game at the ship and in a mission's loading, where the mod puts its hooks in. Only run with
+# tests/run.sh --extra: past the title screen the mod runs code written for the real game. Its hooks are never
+# called here (nothing of the game runs), and the host fakes SetWindowsHookExW, so its mouse and keyboard hooks
+# never reach the desktop. No restart after this point: the mod's wheel thread would outlive its DLL.
+write Local\hariyomari\more-stratagem-slots.ini
+slots = 4
+END
+load 1
+game on
+event game_loaded
+
+# Nothing before the ship.
+tick
+state splash
+tick
+state title
+tick
+
+# The ship, with 4 slots: the main hooks go in at the first update there, the loadout screen's do not.
+state ship
+tick 2
+
+# The count goes above 4 from the menu: the loadout screen's hooks go in then.
+tap insert
+quiet on
+frame
+click 1182.82 394.67
+click 1097.26 751.14
+quiet off
+tick
+
+# A mission's loading: slots, page lock and added stratagems say they wait for the mission's end, and do.
+state prepare_mission
+time +250
+tick
+frame
+quiet on
+click 1182.82 394.67
+click 1170.6 623.6
+click 1097.26 751.14
+quiet off
+tick
+time +250
+tick
+file Local\hariyomari\more-stratagem-slots.ini
+
+# Back on the ship the waiting count comes into force.
+state ship
+time +250
+tick
+frame
+unload 1
+tick

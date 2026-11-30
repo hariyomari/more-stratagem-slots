@@ -1,0 +1,49 @@
+# A mod stops without a word: here its callbacks are revoked without hellforge_mod_unload, as for a mod that has no
+# such export. Its count of game updates stands still from then on, which the other mod sees after 120 of its own.
+
+# DLL 2 starts first here, so it hosts.
+load 2
+load 1
+event game_loaded
+tick 3
+tap insert
+quiet on
+frame
+quiet off
+
+# The host is gone, with the menu open. Its screen closes. For 119 updates nothing answers the menu's keys.
+drop 2
+frame
+tick 100
+tap insert
+frame
+tick 17
+
+# At the 120th the other mod hosts and takes the old host's page out of the list. One press opens the menu on its
+# screen, though the old host never said that its screen had closed. It shows its own page, the only one left.
+tick
+tap insert
+frame
+
+# The other way round: the mod that does not host is gone. Its page stays in the list until the host has counted 120
+# updates of its own without one of that mod's. Then it is taken out, the host's own page shows, and the list,
+# which the player never opened or closed, slides in.
+restart
+load 1
+load 2
+event game_loaded
+tick
+tap insert
+quiet on
+frame
+click 602.74 443.98
+quiet off
+frame
+drop 2
+tick 120
+frame
+tick
+quiet on
+frame 9
+quiet off
+frame

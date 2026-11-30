@@ -1,0 +1,58 @@
+# The settings menu: opened with Insert, every row drawn, closed with the key, the close button and Esc.
+load 1
+game on
+event game_loaded
+
+# Insert with modifiers held is not the menu's key.
+tap ctrl insert
+tap shift insert
+frame
+
+# Insert, held over two updates: one screen_show.
+key down insert
+tick 2
+key up insert
+tick
+frame
+
+# The key again closes it: closing is set on the next frame, and its draw answers 0.
+tap insert
+frame
+frame
+
+# It opens again. A key pressed while the game is not in front does nothing.
+tap insert
+quiet on
+frame
+quiet off
+focus off
+tap insert
+focus on
+tick
+
+# The close button: lit under the mouse, then pressed.
+mouse 1164.96 751.14
+frame
+press
+frame
+release
+frame
+frame
+
+# Esc on a modal screen is the host's: it asks the screen to close.
+tap insert
+quiet on
+frame
+quiet off
+keys esc
+frame
+
+# Asked to open and to close again before a frame was drawn. The mod learns that the menu is open from opened(1),
+# which comes with the first frame, so the second press asks to open once more.
+tap insert
+tap insert
+quiet on
+frame
+quiet off
+tap insert
+frame

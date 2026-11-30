@@ -1,0 +1,115 @@
+# The list of mods beside the menu's box. It starts open, and the arrow at the box's top left closes and opens it.
+# Closed first here.
+load 1
+game on
+event game_loaded
+tap insert
+quiet on
+frame
+click 728.72 331
+frame 9
+quiet off
+
+# The arrow is lighter under the mouse. A press on it opens the list and does not drag the box.
+mouse 728.72 331
+frame
+press
+frame
+release
+mouse 715.56 314.36
+quiet on
+frame 9
+quiet off
+frame
+
+# The list has the mod, a line, and the menu's own page, "settings menu". An entry that is not chosen is lit under
+# the mouse. A click on it shows its page from the next frame. The box and the list are as tall as that page, and
+# their top stays where it was.
+mouse 602.74 443.98
+frame
+press
+frame
+release
+frame
+
+# A press on the list's empty space drags the box and the list, as one on the box does. Dragged back after.
+mouse 560 650
+press
+frame
+mouse 460 600
+frame
+mouse 560 650
+frame
+release
+frame
+
+# The arrow, now "<", closes the list. It slides in under the box's edge over nine frames, its text cut at the edge.
+mouse 728.72 331
+press
+frame
+release
+frame 10
+
+# Opened again, frame by frame.
+press
+frame
+release
+frame 10
+
+# The menu closed and opened again: the list is out at once, as the player left it, on the page that was chosen.
+tap insert
+quiet on
+frame 2
+quiet off
+tap insert
+frame
+
+# The mod's page again, by its entry.
+mouse 602.74 389.45
+press
+frame
+release
+frame
+
+# Dragged to the screen's left edge by its title line, the box stops where the list still fits. From there it
+# follows the mouse back at once.
+mouse 809.57 331
+press
+frame
+mouse 339.49 331
+frame
+mouse 386.5 331
+frame
+mouse -1822.91 331
+frame
+release
+frame
+
+# With the list closed the box stays where the drag left it.
+quiet on
+click 231 331
+frame 9
+quiet off
+frame
+
+# Dragged on to the edge with the list closed, the box makes room when the list opens. A drag from there follows
+# the mouse at once too.
+mouse 433.5 331
+press
+frame
+mouse -1822.91 331
+frame
+release
+frame
+quiet on
+click 22 331
+frame 9
+quiet off
+frame
+mouse 433.5 331
+press
+frame
+mouse 480.51 343.1
+frame
+release
+frame

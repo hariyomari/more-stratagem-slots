@@ -1,0 +1,15 @@
+# Taken out of the running game: hellforge_mod_unload runs, the mod's game-thread callback and event callbacks go,
+# and its open screen closes without another call into the mod. No mod is left to host the settings menu.
+load 1
+game on
+event game_loaded
+tap insert
+quiet on
+frame
+quiet off
+unload 1
+frame
+tap insert
+tick
+frame
+event game_loaded

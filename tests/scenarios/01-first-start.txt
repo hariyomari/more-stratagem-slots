@@ -1,0 +1,22 @@
+# First start: there is no settings file, so the mod writes one with the defaults.
+ls Local
+load 1
+ls Local
+ls Local\hariyomari
+file Local\hariyomari\more-stratagem-slots.ini
+ls mods
+ls mods\more-stratagem-slots
+
+# The mod hosts the settings menu from its first game update, and writes the menu's own settings then, as no
+# shared.ini is there.
+tick
+ls Local\hariyomari
+file Local\hariyomari\shared.ini
+
+# The next start reads both files and leaves them as they are.
+restart
+load 1
+tick
+ls Local\hariyomari
+file Local\hariyomari\more-stratagem-slots.ini
+file Local\hariyomari\shared.ini

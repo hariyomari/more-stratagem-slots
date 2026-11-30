@@ -18,7 +18,7 @@
  *
  * Setting the extra slots: this mod hooks the game's setter for a loadout card's slot (LobbyCard_SetSlotStable,
  * game.dll 0x189D050 on build 25480438: card, slot, stable id), which the game's picker calls, and puts slots 4 to
- * mss_slots() - 1 in its extra slots (past that, the game ignores them as it does 4 and up). A locked slot stays empty,
+ * the card's slots - 1 (see mss_get_slots) in its extra slots (past that, the game ignores them as it does 4 and up). A locked slot stays empty,
  * and stable id 0 empties the slot. The game's commit after a pick (0x189D120: card, -1) then writes them to the
  * loadout. Put a stratagem in one slot only, as the game's picker does. */
 #ifndef MORE_STRATAGEM_SLOTS_H
@@ -44,13 +44,15 @@ typedef struct MssPick
 
 /* MSS_VERSION of this DLL (1 or more), or 0 when the mod did not start. */
 typedef uint32_t (*MssVersionFn)(void);
-/* The stratagem slots the player set (slots in the settings file, 4 to 20). 4 means the loadout screen is the game's
- * own, with no extra slots. */
+/* The stratagem slots in force (4 to 20): the player's own setting, or the host's while joined in co-op. 4 means no
+ * extra slots. It can change while the game runs (the settings menu, the loadout card's count control, joining or
+ * leaving a host; never during a mission or its loading), and an open loadout screen's cards follow it at once: call it
+ * again rather than keep it. */
 typedef uint32_t (*MssSlotsFn)(void);
 /* A loadout card's slots, in order (index 0 is slot 1): each slot's stratagem, 0 when it is empty, or MSS_SLOT_LOCKED.
- * card is the loadout card the game's setter takes. Writes min(capacity, mss_slots()) types and returns mss_slots(), or
- * returns 0 and writes nothing when this mod has no extra slots on that card (it is not the loadout screen's, or the
- * screen's slots are not built yet). Always 0 with slots = 4: there are no extra slots, and the card is the game's. */
+ * card is the loadout card the game's setter takes. Writes min(capacity, n) types and returns n, the card's slots
+ * (mss_slots(), once the card has followed a change), or returns 0 and writes nothing when this mod has no extra slots
+ * on that card (it is not the loadout screen's, the screen's slots are not built yet, or the count is 4). */
 typedef uint32_t (*MssGetSlotsFn)(const void* card, uint32_t* types, uint32_t capacity);
 /* The local player's pages in this mission: the page shown, from 0, and how many there are. mss_page_count() is 0 when
  * there are no pages (not in a mission, the mission is over, or this mission's picks were not the local player's), and

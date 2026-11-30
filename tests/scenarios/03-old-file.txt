@@ -1,0 +1,61 @@
+# The settings file from before 0.4.0, mods\more-stratagem-slots.ini beside the mod's folder. While it is there,
+# its settings are copied into the new file at every start, and the new file says so at its top.
+write mods\more-stratagem-slots.ini lf
+# More Stratagem Slots
+slots = 12
+per_row = 6
+page_hold = on
+page_prev = Z
+page_next = X
+page_wheel = off
+END
+ls mods
+load 1
+ls mods
+ls Local\hariyomari
+file Local\hariyomari\more-stratagem-slots.ini
+
+# The menu shows a note about the old file under its rows, and is taller by it.
+game on
+event game_loaded
+tap insert
+frame
+
+# A change applied in the menu is saved, with the note still at the file's top.
+quiet on
+click 1170.6 603.39
+click 1097.26 800.03
+quiet off
+tick
+frame
+file Local\hariyomari\more-stratagem-slots.ini
+
+# At the next start the old file is read over the new one: what only the new file has stays (page lock), what the
+# old file has wins (slots, the page keys, the wheel). The menu's key is F9 from here on.
+write Local\hariyomari\more-stratagem-slots.ini
+slots = 5
+page_lock = on
+page_wheel = on
+END
+write Local\hariyomari\shared.ini
+menu_key = F9
+END
+restart
+load 1
+file Local\hariyomari\more-stratagem-slots.ini
+
+# The old file deleted: the settings file is read and not written, so its top still says it was generated from
+# the old one, until the next change is saved. The menu has no note any more.
+delete mods\more-stratagem-slots.ini
+restart
+load 1
+file Local\hariyomari\more-stratagem-slots.ini
+event game_loaded
+tap f9
+frame
+quiet on
+click 1117.95 652.28
+click 1097.26 751.14
+quiet off
+tick
+file Local\hariyomari\more-stratagem-slots.ini
