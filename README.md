@@ -40,26 +40,27 @@ Your own card has a bar under its slots with the number of stratagem slots in it
 
 ## Settings
 
-Press Ctrl + Plus in the game to open the settings (the + of the main keyboard or the numpad). Change what you like and press APPLY.
+Press Insert in the game to open the settings. Change what you like and press APPLY.
 
 In co-op, the settings marked Shared below (with a crown in the menu) use the host's value for everyone in the lobby.
 
 The settings are saved in `more-stratagem-slots.ini` in the `userdata\environment\Local\hariyomari` folder inside the folder HellForge is installed in, `%USERPROFILE%\Documents\HellForge\userdata\environment\Local\hariyomari` by default.
 
-| Setting             | Default     | Shared | Description                                                                                                                                                                                             |
-| ------------------- | ----------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `slots`             | `8`         | yes    | The number of stratagem slots in the loadout, from 4 to 20. See below the table for what 4 does.                                                                                                        |
-| `collapse`          | `on`        | no     | Collapses a loadout of many rows on the loadout screen (see [Usage](#usage)). With `off` the card always shows every row and has no bar.                                                                |
-| `collapse_rows`     | `2`         | no     | How many rows of four a loadout needs to be collapsed, from 2 to 5.                                                                                                                                     |
-| `collapse_animate`  | `on`        | no     | Opens and closes the collapsed rows over a moment. With `off` they show and hide at once.                                                                                                               |
-| `page_prev`         | `Q`         | no     | The key for the previous page, while the stratagem list is open. A letter, a digit, F1 to F24, Plus, Minus, or a Windows virtual-key code.                                                              |
-| `page_next`         | `E`         | no     | The key for the next page.                                                                                                                                                                              |
-| `page_wheel`        | `on`        | no     | Allows the mouse wheel to switch pages while the stratagem list is open. Wheel up is the next page and wheel down the previous one.                                                                     |
-| `page_wheel_invert` | `off`       | no     | Turns the mouse wheel around, so wheel up is the previous page and wheel down the next one. Only takes effect with `page_wheel` on.                                                                     |
-| `page_lock`         | `off`       | yes    | Stops you from switching pages while a stratagem is in your hand or being called in. With `off` you can switch at any time, and a stratagem in your hand stays in the list until it has been called in. |
-| `page_added`        | `on`        | no     | Puts stratagems that other mods add to your list during a mission in the pages after your own. With `off` they stay on every page, which leaves less room for yours.                                    |
-| `page_rearm`        | `on`        | no     | Shows Eagle Rearm on every page once an Eagle has spent a use, so you can rearm from any page. With `off` it only shows on the pages that hold an Eagle. Either way it rearms the Eagles on every page. |
-| `menu_key`          | `Ctrl+Plus` | no     | The keys that open and close the settings menu. A key as for the page keys, with `Ctrl+`, `Shift+` or `Alt+` in front if you like (`Ctrl+Shift+M`, `F7`).                                               |
+The list on the left of the menu has an entry for each mod that uses it. Its SETTINGS MENU entry has the keys that open the menu and the menu's size. Those two are saved in `shared.ini` in the same folder.
+
+| Setting             | Default | Shared | Description                                                                                                                                                                                             |
+| ------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `slots`             | `8`     | yes    | The number of stratagem slots in the loadout, from 4 to 20. See below the table for what 4 does.                                                                                                        |
+| `collapse`          | `on`    | no     | Collapses a loadout of many rows on the loadout screen (see [Usage](#usage)). With `off` the card always shows every row and has no bar.                                                                |
+| `collapse_rows`     | `2`     | no     | How many rows of four a loadout needs to be collapsed, from 2 to 5.                                                                                                                                     |
+| `collapse_animate`  | `on`    | no     | Opens and closes the collapsed rows over a moment. With `off` they show and hide at once.                                                                                                               |
+| `page_prev`         | `Q`     | no     | The key for the previous page, while the stratagem list is open. A letter, a digit, F1 to F24, Plus, Minus, or a Windows virtual-key code.                                                              |
+| `page_next`         | `E`     | no     | The key for the next page.                                                                                                                                                                              |
+| `page_wheel`        | `on`    | no     | Allows the mouse wheel to switch pages while the stratagem list is open. Wheel up is the next page and wheel down the previous one.                                                                     |
+| `page_wheel_invert` | `off`   | no     | Turns the mouse wheel around, so wheel up is the previous page and wheel down the next one. Only takes effect with `page_wheel` on.                                                                     |
+| `page_lock`         | `off`   | yes    | Stops you from switching pages while a stratagem is in your hand or being called in. With `off` you can switch at any time, and a stratagem in your hand stays in the list until it has been called in. |
+| `page_added`        | `on`    | no     | Puts stratagems that other mods add to your list during a mission in the pages after your own. With `off` they stay on every page, which leaves less room for yours.                                    |
+| `page_rearm`        | `on`    | no     | Shows Eagle Rearm on every page once an Eagle has spent a use, so you can rearm from any page. With `off` it only shows on the pages that hold an Eagle. Either way it rearms the Eagles on every page. |
 
 The game's stratagem list holds 16 at most, including its own (Reinforce, Resupply, SOS Beacon and so on). When your stratagems don't fit, they are split into pages. Only the page shown can be called in, and each stratagem keeps its uses and cooldown while on another page.
 
@@ -81,7 +82,7 @@ You still have `more-stratagem-slots.ini` from an older version in your HellForg
 
 ### The settings menu doesn't open
 
-Another program or mod may use the same keys. With the game closed, change `menu_key` in the settings file (see [Settings](#settings)), for example to `Ctrl+Shift+M`.
+Another program or mod may use the same keys. With the game closed, change `menu_key` in `shared.ini` (see [Settings](#settings)), for example to `Ctrl+Shift+M` or `F7`.
 
 ### Something else is wrong
 
@@ -106,6 +107,8 @@ HellForge builds the mod from its source when the game starts, so you don't need
 ```
 
 The zip is written to `dist`.
+
+Part of the source is a git submodule, so clone with `git clone --recurse-submodules`, or run `git submodule update --init` in a clone you already have.
 
 ## License
 

@@ -3,9 +3,8 @@
   "id": "hariyomari.more-stratagem-slots",
   "name": "More Stratagem Slots",
   "version": "0.4.0",
-  "released": "2026-11-29",
   "author": "hariyomari",
-  "description": "Allows up to 20 stratagem slots up from the default 4 to be selected in the loadout screen. Q/E or MWHEEL UP/DOWN to switch pages.",
+  "description": "Allows you to bring up to 20 stratagems in your loadout to each mission. Press Insert to open settings. Q/E or MWHEEL UP/DOWN to switch pages.",
   "url": "https://github.com/hariyomari/more-stratagem-slots",
   "gameplay": true,
   "code": { "dll": "stratagem_slots.dll", "sdk": 17 }
