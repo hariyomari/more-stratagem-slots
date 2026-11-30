@@ -2,28 +2,26 @@
 
 static uint32_t Clamp(uint32_t v, uint32_t lo, uint32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
 
-/* The player's own settings (g_own): from the settings file at the start, and from the settings menu after. The ones in
- * force are the globals above, set from these by ApplySettings, with slots and page_lock the host's while joined (see
- * "the host's settings").
- * The settings file is %LOCALAPPDATA%\hariyomari\more-stratagem-slots.ini. HellForge gives the game a
- * %LOCALAPPDATA% of its own, in its folder (userdata\environment\Local, or a copy of it in the session's folder with the
- * sandbox on, copied back when the game closes), which the game can write while it runs; the mods folder is held
- * read-only for the whole session. Until 0.4.0 the settings were in mods\more-stratagem-slots.ini: while that file is
- * there, its settings are copied into the new file at every start (it is the one a player edits by habit), and the new
- * file says so at its top. */
+/* g_own holds the player's own settings, from the settings file at the start and from the settings menu after.
+ * ApplySettings puts them in force, with slots and page_lock the host's while joined (see "the host's settings").
+ * The file is %LOCALAPPDATA%\hariyomari\more-stratagem-slots.ini. HellForge gives the game a %LOCALAPPDATA% of its
+ * own that it can write while it runs (userdata\environment\Local in HellForge's folder, or with the sandbox on a copy
+ * in the session's folder, copied back when the game closes). The mods folder is read-only for the whole session.
+ * Until 0.4.0 the file was mods\more-stratagem-slots.ini, the one a player edits by habit. While it is still there its
+ * settings are copied into the new file at every start, and the new file says so at its top. */
 typedef struct
 {
-    uint32_t slots, collapse_rows, key_prev, key_next, menu_key; /* keys: Windows virtual-key codes */
-    uint32_t menu_mods; /* MOD_...: held with menu_key */
+    uint32_t slots, collapse_rows, key_prev, key_next, menu_key; /* keys are Windows virtual-key codes */
+    uint32_t menu_mods; /* KEYMOD_ bits, held with menu_key */
     uint8_t collapse, collapse_animate, wheel, wheel_invert, page_lock, page_added, page_rearm;
-    uint8_t unused; /* 0: no padding, so the menu compares two with memcmp */
+    uint8_t unused; /* always 0, there so the struct has no padding and the menu can memcmp two */
 } Settings;
 #define KEYMOD_CTRL 1u
 #define KEYMOD_SHIFT 2u
 #define KEYMOD_ALT 4u
 static const Settings kDefaults = { 8, 2, 'Q', 'E', VK_OEM_PLUS, KEYMOD_CTRL, 1, 1, 1, 0, 0, 1, 1, 0 };
 static Settings g_own;   /* game thread */
-static int g_old_file;   /* mods\more-stratagem-slots.ini was there at the start: its settings were copied */
+static int g_old_file;   /* mods\more-stratagem-slots.ini was there at the start and its settings were copied */
 #define SETTINGS_NAME "more-stratagem-slots.ini"
 #define SETTINGS_FOLDER L"hariyomari"
 
@@ -33,7 +31,7 @@ static void ClampSettings(Settings* s)
     s->collapse_rows = Clamp(s->collapse_rows, 2, MAX_SLOTS / PER_ROW);
     if (s->key_prev == 0 || s->key_prev > 254) s->key_prev = kDefaults.key_prev;
     if (s->key_next == 0 || s->key_next > 254) s->key_next = kDefaults.key_next;
-    /* the menu's key: not Esc (it closes the menu), a mouse button nor a modifier on its own */
+    /* the menu's key can't be Esc (it closes the menu), a mouse button or a modifier on its own */
     uint32_t m = s->menu_key;
     if (m == 0 || m > 254 || m == VK_ESCAPE || m == VK_LBUTTON || m == VK_RBUTTON || m == VK_MBUTTON || m == VK_XBUTTON1 ||
         m == VK_XBUTTON2 || m == VK_SHIFT || m == VK_CONTROL || m == VK_MENU || (m >= VK_LSHIFT && m <= VK_RMENU) ||
@@ -47,8 +45,8 @@ static void ClampSettings(Settings* s)
 
 static int KeyEnd(char ch) { return ch == 0 || ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == '#'; }
 
-/* A key as the file gives it: one letter or digit, F1 to F24, Plus or Minus (the main keyboard's, or the numpad's), or
- * a virtual-key code of two digits or more. 0: none. */
+/* A key in the file is one letter or digit, F1 to F24, Plus or Minus (main keyboard or numpad), or a virtual-key code
+ * of two digits or more. 0 for none. */
 static uint32_t ParseKey(const char* v)
 {
     if (_strnicmp(v, "plus", 4) == 0 && KeyEnd(v[4])) return VK_OEM_PLUS;
@@ -66,8 +64,7 @@ static uint32_t ParseKey(const char* v)
     return code < 255 ? code : 0;
 }
 
-/* The menu's keys as the file gives them: Ctrl+, Shift+ and Alt+ (any order and case) in front of a key as ParseKey
- * reads it; "Ctrl++" is Ctrl+Plus. 1 read. */
+/* Ctrl+, Shift+ and Alt+ in any order and case, then a key as ParseKey reads it. "Ctrl++" is Ctrl+Plus. */
 static int ParseCombo(const char* v, uint32_t* key, uint32_t* mods)
 {
     char text[40];
@@ -81,7 +78,7 @@ static int ParseCombo(const char* v, uint32_t* key, uint32_t* mods)
     {
         char* plus = strchr(part, '+');
         if (plus == NULL) break;
-        if (plus == part) /* "+" itself: the Plus key (the last part) */
+        if (plus == part) /* a "+" on its own is the Plus key, the last part */
             break;
         *plus = 0;
         if (_stricmp(part, "ctrl") == 0 || _stricmp(part, "control") == 0) m |= KEYMOD_CTRL;
@@ -97,9 +94,9 @@ static int ParseCombo(const char* v, uint32_t* key, uint32_t* mods)
     return 1;
 }
 
-/* The old file's path: beside the mod and not in its folder (the folder's files are what co-op compares, a zip install
- * has no folder a player can edit, and an update replaces the folder). The mod's folder is mods\<folder>, or deeper for
- * a zip (mods\.unpacked\<zip>). */
+/* The old file sat beside the mod's folder and not in it, since co-op compares the folder's files, a zip install has no
+ * folder a player can edit, and an update replaces the folder. The mod's folder is mods\<folder>, or
+ * mods\.unpacked\<zip> for a zip. */
 static int OldSettingsPath(char* path, size_t size, wchar_t* wide, int wide_count)
 {
     const char* folder = hf->mod_folder(self);
@@ -111,7 +108,7 @@ static int OldSettingsPath(char* path, size_t size, wchar_t* wide, int wide_coun
         if (*p == '/') *p = '\\';
         if (*p == '\\' && _strnicmp(p + 1, "mods", 4) == 0 && (p[5] == '\\' || p[5] == '/')) mods = p;
     }
-    if (mods != NULL) mods[5] = 0; /* the last "\mods\" in the path: keep "...\mods" */
+    if (mods != NULL) mods[5] = 0; /* cut after the last "\mods" in the path */
     else
     {
         char* slash = strrchr(path, '\\');
@@ -122,7 +119,7 @@ static int OldSettingsPath(char* path, size_t size, wchar_t* wide, int wide_coun
     return MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, wide_count) != 0;
 }
 
-/* The new file's path, and its folder (made when missing when `make` is set). */
+/* Makes the folder too when `make` is set. */
 static int SettingsPath(wchar_t* path, DWORD count, int make)
 {
     wchar_t local[MAX_PATH];
@@ -134,7 +131,7 @@ static int SettingsPath(wchar_t* path, DWORD count, int make)
     return 1;
 }
 
-/* A settings file's text, at most size - 1 bytes: 1 read, 0 not (*missing set when it is not there). */
+/* Reads at most size - 1 bytes. *missing is set when the file isn't there. */
 static int ReadText(const wchar_t* path, char* text, DWORD size, int* missing)
 {
     *missing = 0;
@@ -154,8 +151,7 @@ static int ReadText(const wchar_t* path, char* text, DWORD size, int* missing)
     return 1;
 }
 
-/* Reads `name = value` lines into s. `where` names the file in the log. (A "kept" line from an earlier test build is
- * not read.) */
+/* Reads `name = value` lines into s. `where` names the file in the log. */
 static void ParseSettings(char* text, Settings* s, const char* where)
 {
     int old_hold = 0, old_per_row = 0;
@@ -172,7 +168,6 @@ static void ParseSettings(char* text, Settings* s, const char* where)
             size_t key_len = (size_t)(key_end - line);
             const char* v = eq + 1;
             while (*v == ' ' || *v == '\t') v++;
-            /* page keys: one letter or digit (its key), or a virtual-key code of two digits or more */
             int is_prev = key_len == 9 && memcmp(line, "page_prev", 9) == 0;
             int is_next = key_len == 9 && memcmp(line, "page_next", 9) == 0;
             int is_menu = key_len == 8 && memcmp(line, "menu_key", 8) == 0;
@@ -183,10 +178,9 @@ static void ParseSettings(char* text, Settings* s, const char* where)
             int is_invert = key_len == 17 && memcmp(line, "page_wheel_invert", 17) == 0;
             int is_fold = key_len == 8 && memcmp(line, "collapse", 8) == 0;
             int is_animate = key_len == 16 && memcmp(line, "collapse_animate", 16) == 0;
-            /* (page_hold, 0.1's setting with on as its default, is not read any more: every file made then has it on,
-             * and the pages no longer need it) */
+            /* page_hold from 0.1 isn't read any more. Every file from then has it on and the pages don't need it. */
             if (key_len == 9 && memcmp(line, "page_hold", 9) == 0) old_hold = 1;
-            /* (per_row, a setting until 0.3.0, neither: the rows are of four, as the game's own) */
+            /* per_row, a setting until 0.3.0, isn't read either. The rows are of four, like the game's own. */
             if (key_len == 7 && memcmp(line, "per_row", 7) == 0) old_per_row = 1;
             if (is_prev || is_next)
             {
@@ -234,7 +228,7 @@ static void ParseSettings(char* text, Settings* s, const char* where)
         hf->log(self, "per_row in %s is not a setting any more and was not read: the rows are of four", where);
 }
 
-/* A key as the file writes it: the letter or digit, F1 to F24, Plus or Minus, or the virtual-key code. */
+/* The key as the file writes it, the reverse of ParseKey. */
 static void KeyText(uint32_t key, char* out)
 {
     if ((key >= 'A' && key <= 'Z') || (key >= '0' && key <= '9')) { out[0] = (char)key; out[1] = 0; }
@@ -244,7 +238,7 @@ static void KeyText(uint32_t key, char* out)
     else wsprintfA(out, "%u", key);
 }
 
-/* Writes the settings file from g_own (a temporary file first, then put in its place): 1 written. */
+/* Writes g_own to a temporary file first, then moves it over the settings file. */
 static int WriteSettings(void)
 {
     wchar_t path[MAX_PATH + 64], temp[MAX_PATH + 72];
@@ -320,11 +314,11 @@ static int WriteSettings(void)
     return 1;
 }
 
-/* At the start: the defaults, then the settings file, then the old file over it when it is there (and the new file
- * written from them, with a note that says so). A missing settings file is written with the defaults. */
+/* The defaults, then the settings file, then the old file over it when it is there. The settings file is written when
+ * the old file was read or it was missing. */
 static void LoadSettings(void)
 {
-    static char text[4096]; /* (not on the stack: init runs on HellForge's thread) */
+    static char text[4096]; /* not on the stack, init runs on HellForge's thread */
     g_own = kDefaults;
     g_old_file = 0;
     wchar_t path[MAX_PATH + 64];

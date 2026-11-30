@@ -111,7 +111,7 @@
                                        * activated. Reads the type of the list's entry `row`, stamps the time on that
                                        * entry (+0x28: the HUD row then shows state 6 for 2 s) and sends the row */
 
-/* The code every slot count needs: the mission's list and its pages, the page label's nodes, the page sound. */
+/* The code every slot count needs. */
 static const struct { uint32_t rva; const char* pattern; const char* name; } kCode[] = {
     { RVA_NODE_SET_POSITION, "48 89 5C 24 18 48 89 6C 24 20 48 89 54 24 10 56 57 41 57 48 83 EC 20 F3", "node position" },
     { RVA_NODE_SET_PIVOT, "48 83 EC 28 F3 0F 10 41 2C 4C 8B C9 48 89 54 24 30 0F 2E 44 24 30 7A 10", "node pivot" },
@@ -134,8 +134,7 @@ static const struct { uint32_t rva; const char* pattern; const char* name; } kCo
 };
 #define CODE_COUNT (sizeof kCode / sizeof kCode[0])
 
-/* The loadout screen's code: only for the extra slots. It is checked at the start whatever the count, and hooked once
- * the count first goes above 4; until then the loadout screen is the game's own. */
+/* The loadout screen's code. Checked at the start whatever the count, hooked once the count first goes above 4. */
 static const struct { uint32_t rva; const char* pattern; const char* name; } kLoadoutCode[] = {
     { RVA_REFRESH, "40 55 56 41 54 41 55 48 8D AC 24 78 F0 FF FF B8 88 10 00 00 E8 ?? ?? ?? ?? 48 2B E0", "refresh" },
     { RVA_BUILD_PANEL, "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 55 41 54 41 55 41 56 41 57 48 8D 68 A1 48 81 EC B0", "build panel" },
@@ -162,12 +161,11 @@ static const struct { uint32_t rva; const char* pattern; const char* name; } kLo
 };
 #define LOADOUT_CODE_COUNT (sizeof kLoadoutCode / sizeof kLoadoutCode[0])
 
-/* The card's commit and send: without it a card's record is not cut to a lower count until the player picks a
- * stratagem. */
+/* Without it a card's record isn't cut to a lower count until the player picks a stratagem. */
 static const char kCommitBroadcastCode[] = "40 55 53 57 41 56 48 8D AC 24 08 F3 FF FF 48 81 EC F8 0D 00 00 48 8B 05 ?? ?? ?? ?? "
                                            "48 33 C4";
 
-/* The page label's code: without it the pages still work, with no label. */
+/* Without the label's code the pages still work, with no label. */
 static const struct { uint32_t rva; const char* pattern; const char* name; } kLabelCode[] = {
     { RVA_LIST_UPDATE, "40 53 55 56 57 41 56 48 81 EC C0 00 00 00 44 3B 05 ?? ?? ?? ?? 41 8B D8", "stratagem list update" },
     { RVA_TEXT_INIT, "48 89 5C 24 08 57 48 83 EC 20 BA 09 00 00 00 48 8B D9 E8 ?? ?? ?? ?? 33 FF C7 83 18 01 00 00 FF FF "
@@ -184,16 +182,16 @@ static const struct { uint32_t rva; const char* pattern; const char* name; } kLa
 };
 #define LABEL_CODE_COUNT (sizeof kLabelCode / sizeof kLabelCode[0])
 
-/* The fold strip's code (with the label's, whose text node it uses): without it every row always shows. */
+/* The fold strip needs this and the label's code, for its text node. Without them every row always shows. */
 static const char kNodeInitCode[] = "48 89 5C 24 10 57 48 83 EC 20 0F 28 05 ?? ?? ?? ?? 33 FF 4C 8B 05 ?? ?? ?? ?? 48 8B D9 0F "
                                     "11 41";
-/* ... and its outline's: without it the strip has none. */
+/* Without these the strip has no outline. */
 static const char kFrameInitCode[] = "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 30 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 "
                                      "28 0F 28 05 ?? ?? ?? ?? 8B F2 0F 28 C8 C7 81 80 09 00 00";
 static const char kFrameLayoutCode[] = "48 89 5C 24 18 55 56 57 48 83 EC 20 F3 0F 10 91 80 09 00 00 48 8B E9 48 8B 41 0C 0F "
                                        "28 CA F3 0F 58 CA 48 89 44 24 48";
 
-/* The Eagles' code: without it the pages still work, and Eagle Rearm reaches only the page shown. */
+/* Without the Eagles' code the pages still work, but Eagle Rearm reaches only the page shown. */
 static const struct { uint32_t rva; const char* pattern; const char* name; } kEagleCode[] = {
     { RVA_COOLDOWN, "40 53 41 54 41 57 48 83 EC 40 48 8B D9 45 8B E0 33 C9 4C 8B FA 44 8B 93 00 D2 02 00",
       "stratagem cooldown" },
@@ -208,7 +206,7 @@ static const struct { uint32_t rva; const char* pattern; const char* name; } kEa
 };
 #define EAGLE_CODE_COUNT (sizeof kEagleCode / sizeof kEagleCode[0])
 
-/* Parking's code: without it (or without the label's and the Eagles', which it uses) nothing is parked. */
+/* Parking needs this and the label's and the Eagles' code. Without any of them nothing is parked. */
 static const struct { uint32_t rva; const char* pattern; const char* name; } kParkCode[] = {
     { RVA_AVAILABLE, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 48 83 EC 70 48 8B 05 ?? ?? "
       "?? ?? 48 33 C4 48 89 44 24 60 41 8B C0 45 33", "stratagem available" },
@@ -216,8 +214,8 @@ static const struct { uint32_t rva; const char* pattern; const char* name; } kPa
 };
 #define PARK_CODE_COUNT (sizeof kParkCode / sizeof kParkCode[0])
 
-/* The in-hand record's layout, as the game's setter writes it: without it (or without the Eagles' code, which finds the
- * records) the pages can't follow a stratagem in hand, and are locked while one is being activated instead. */
+/* The in-hand record's layout, as the game's setter writes it. Without it, or without the Eagles' code that finds the
+ * records, the pages can't follow a stratagem in hand and are locked while one is being activated. */
 static const struct { uint32_t rva; const char* pattern; const char* name; } kHandCode[] = {
     { RVA_HAND_SET, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 54 41 56 41 57 48 83 EC 20 48 8B 3D",
       "stratagem in hand" },
@@ -311,8 +309,8 @@ static const char kBallEndedCode[] = "41 56 48 83 EC 50 3B 15 ?? ?? ?? ?? 4D 8B 
 #define STRIP_STEP 35.0f         /* how far the strip moves the rows up: its height and the 5 px between two slots */
 #define FOLD_SECONDS 0.15f       /* how long the rows take to open and to close (collapse_animate) */
 #define STRIP_DROP 20.0f         /* how far the strip slides down as it goes out of use */
-/* The count control (see "the count control"): a bar as wide as the strip, under it, of three outlined boxes 5 apart
- * (as slots are): "-", the count, "+". Each box: a box node, a filled rectangle, a text and a frame. */
+/* The count control (see "the count control") is a bar as wide as the strip, under it, of three outlined boxes 5 apart
+ * like the slots: "-", the count, "+". Each is a box node with a filled rectangle, a text and a frame. */
 #define CTL_BTN 50.0f            /* the - and + boxes' width */
 #define CTL_STEP 35.0f           /* how far it moves the strip and the rows up */
 #define CTL_PART_FILL 272u
@@ -324,7 +322,7 @@ static const char kBallEndedCode[] = "41 56 48 83 EC 50 3B 15 ?? ?? ?? ?? 4D 8B 
 #define CTL_MINUS_PART 0
 #define CTL_COUNT_PART 1
 #define CTL_PLUS_PART 2
-#define CTL_EDIT_MS 1500u        /* typing: the number goes in this long after its last digit (or at its second) */
+#define CTL_EDIT_MS 1500u        /* a typed number goes in this long after its last digit, or at its second */
 #define LAYER_CARD_FILL 12u
 #define LAYER_CARD_TEXT 14u
 #define LAYER_CARD_FRAME 15u
@@ -342,15 +340,15 @@ static const char kBallEndedCode[] = "41 56 48 83 EC 50 3B 15 ?? ?? ?? ?? 4D 8B 
 
 #define GAME_SLOTS 4u
 /* The game holds the in-mission list in lists of 16, unchecked (research/audit-findings.md), and adds its own entries
- * to the picks (mission stratagems in front, linked ones like Eagle Rearm after). So the list never gets more than 16:
- * past that the picks go in pages that take turns in it (see "pages"). The record holds 32 in all, picks and the
+ * to the picks (mission stratagems in front, linked ones like Eagle Rearm after). So the list never gets more than 16.
+ * Past that the picks go in pages that take turns in it (see "pages"). The record holds 32 in all, picks and the
  * game's additions, and nothing in the game checks that: 20 picks leave room for 12 additions (the mission group up to
  * 6, linked types, boosters' and the mission's). */
 #define MAX_SLOTS 20u
 #define MAX_EXTRA (MAX_SLOTS - GAME_SLOTS)
 #define GAME_LIST_MAX 16u        /* entries the game's lists hold: picks plus its own additions */
 #define LIST_SPARE 2u            /* rows a page leaves free for what the mission grants later (its appends clamp at 16) */
-#define MIN_PAGE 4u              /* fewer picks a page than this: no pages, the guard trims */
+#define MIN_PAGE 4u              /* with fewer picks a page than this there are no pages and the guard trims */
 #define PARK_FROM 8u             /* this many entries of the game's at ready-up, in a loadout that needs pages: those
                                   * the player can't use yet are parked (see "parking"). A mission of the game's own
                                   * has had 4 or 5; HellForge's level 11 (two missions in one) 11 */

@@ -1,42 +1,39 @@
 /* ---- pages ------------------------------------------------------------------------------------------------------- */
 
 /* The in-mission list never holds more than 16: the game's own entries (mission stratagems, linked ones like Eagle
- * Rearm, whatever it adds during the mission) stay in it, and the picks take turns in it a page at a time (slots 1..k,
- * then k+1..2k, ...; k = 16 - the game's entries at ready-up). A pick's uses and cooldown live in its own entry, so a
- * pick out of the list keeps them here (its cooldown is an end time: it runs on). The page changes with the keys while
- * the list is open. A stratagem in hand stays in the list through a change (see "the stratagem in hand"); only when it
- * finds no row there does the page change by itself, to the one that holds it. */
+ * Rearm, whatever it adds during the mission) stay in it, and the picks take turns in it a page at a time. A pick's
+ * uses and cooldown live in its own entry, so a pick out of the list keeps them here (its cooldown is an end time: it
+ * runs on). A stratagem in hand stays in the list through a page change (see "the stratagem in hand"). */
 #define MAX_ITEMS (MAX_SLOTS + GAME_LIST_MAX)
 typedef struct
 {
     int active;                   /* a loadout's picks went to the mission and were found again in its record */
     int paged;                    /* its list has been in pages (more than one page, or an entry taken in) */
-    uint32_t picks;               /* the loadout's picks: items 0..picks-1 */
+    uint32_t picks;               /* items 0..picks-1 */
     uint32_t items;               /* the picks, then the entries taken in during the mission (page_added) */
     uint32_t per_page, pages, page;
     uint32_t in_record;           /* the picks the record went to the mission with (page 1 at ready-up) */
     int checked;                  /* those picks were seen in the local player's list (the record was this player's) */
-    uint32_t fixed_types[GAME_LIST_MAX], fixed; /* the game's entries at ready-up: on every page */
+    uint32_t fixed_types[GAME_LIST_MAX], fixed; /* the game's entries at ready-up, on every page */
     uint8_t fresh[MAX_ITEMS][LOADOUT_SLOT]; /* each item's entry at ready-up (or when it was taken in) */
-    uint8_t state[MAX_ITEMS][LOADOUT_SLOT]; /* its entry now (for the items in the list: as of the last page change) */
-    uint8_t gone[MAX_ITEMS];      /* left the list during the mission (used up): not put back */
+    uint8_t state[MAX_ITEMS][LOADOUT_SLOT]; /* its entry now, or as of the last page change while it is in the list */
+    uint8_t gone[MAX_ITEMS];      /* used up during the mission, not put back */
     uint8_t shown[MAX_ITEMS];     /* put in the list by the last page change (or at ready-up) */
-    uint8_t held[MAX_ITEMS];      /* ... though not of the page shown: in hand, landing or still being called in (see
-                                   * "the stratagem in hand") */
-    uint64_t held_until[MAX_ITEMS]; /* GetTickCount64: a held item stays at least until then after it left the hand */
+    uint8_t held[MAX_ITEMS];      /* ... though not on the page shown (see "the stratagem in hand") */
+    uint64_t held_until[MAX_ITEMS]; /* GetTickCount64, a held item stays at least until then after it left the hand */
     uint8_t rearm[MAX_ITEMS];     /* spent, and its uses come back when its cooldown ends (see "uses that rearm") */
     /* parking: the game's entries taken out of the record at ready-up, each in the list only while it can be used */
     uint32_t parks;
     uint8_t park_fresh[GAME_LIST_MAX][LOADOUT_SLOT]; /* its entry at ready-up */
     uint8_t park_state[GAME_LIST_MAX][LOADOUT_SLOT]; /* its entry now (in the list: as of the last change) */
     uint8_t park_in[GAME_LIST_MAX];   /* put in the list by the last change */
-    uint8_t park_gone[GAME_LIST_MAX]; /* left the list during the mission (used up) */
-    uint8_t park_rearm[GAME_LIST_MAX]; /* spent, and its uses come back when its cooldown ends, as a pick's do */
+    uint8_t park_gone[GAME_LIST_MAX]; /* used up during the mission */
+    uint8_t park_rearm[GAME_LIST_MAX]; /* as rearm, for a parked entry */
     volatile uint8_t park_want[GAME_LIST_MAX]; /* the game would show it now (ParkAsk, in the HUD list's update) */
 } Pager;
 static Pager g_pager;
 static int g_list_is_open;
-static int g_refitting;           /* the page change under way is the update's own (room in the list), not the player's */
+static int g_refitting;           /* the page change under way is the update's own, not the player's */
 static int g_park_refit;          /* ... and only for the parked entries: the page stays as it is */
 static volatile LONG g_in_mission; /* Tick saw the mission's state */
 

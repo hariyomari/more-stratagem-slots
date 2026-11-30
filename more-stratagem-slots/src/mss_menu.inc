@@ -1,15 +1,13 @@
 /* ---- the settings menu ------------------------------------------------------------------------------------------- */
 
-/* A screen over the game (SDK 17: add_screen) with every setting and Apply, opened and closed with menu_key (Ctrl+Plus
- * by default). A screen's own key can't have Ctrl, Shift or Alt, so the screen has none and MenuKeyTick watches the
- * keys; a new one works at once. It opens anywhere; during a mission and its loading, Apply saves everything and the
- * slots, page lock and added stratagems wait for the mission's end (their rows say so, see ApplySettings). It is drawn
- * on HellForge's render thread and never calls the game: it edits a draft (m_*, the render thread's own), Apply hands
- * the draft to Tick (g_apply, under g_menu_lock), and Tick saves it, applies it and shows the result back (g_view). It
- * dims the game behind it but leaves it moving (no backdrop: that is a still of the frame the screen opened on). */
-static int g_menu_id;                  /* add_screen's id; 0: no menu */
+/* A screen over the game (add_screen, SDK 17) with every setting and Apply. A screen's own key can't have Ctrl, Shift
+ * or Alt, so the screen has none and MenuKeyTick watches menu_key. It is drawn on HellForge's render thread and never
+ * calls the game. It edits a draft (m_*), Apply hands the draft to Tick (g_apply, under g_menu_lock), and Tick saves
+ * it, applies it and shows the result back (g_view). It has no backdrop, which would be a still of the frame the
+ * screen opened on, so the game keeps moving behind the dim. */
+static int g_menu_id;                  /* add_screen's id, 0 when there is no menu */
 static volatile LONG g_menu_open;      /* between opened(1) and opened(0) */
-static volatile LONG g_menu_capturing; /* a key row waits for a key: the menu's keys then don't close it */
+static volatile LONG g_menu_capturing; /* a key row waits for a key, so the menu's keys don't close it */
 static SRWLOCK g_menu_lock = SRWLOCK_INIT;
 typedef struct
 {
@@ -27,7 +25,7 @@ static Settings m_draft;  /* render thread */
 static int m_capture = -1; /* the key row waiting for a key, or -1 */
 static float m_saved;     /* seconds "SAVED" still shows */
 
-/* Tick: g_view from the settings now. */
+/* Tick calls this to refresh g_view. */
 static void MenuPublish(void)
 {
     if (g_menu_id == 0) return;
@@ -42,7 +40,7 @@ static void MenuPublish(void)
     ReleaseSRWLockExclusive(&g_menu_lock);
 }
 
-/* Tick: the menu's Apply, if it was pressed. */
+/* Tick calls this. 1 when Apply was pressed, with the draft in *out. */
 static int MenuTake(Settings* out)
 {
     int taken = 0;
@@ -57,7 +55,7 @@ static int MenuTake(Settings* out)
     return taken;
 }
 
-/* The key is down: Plus and Minus on the main keyboard or the numpad. */
+/* Plus and Minus count on the main keyboard and on the numpad. */
 static int KeyDown(uint32_t key)
 {
     if ((GetAsyncKeyState((int)key) & 0x8000) != 0) return 1;
@@ -73,7 +71,7 @@ static uint32_t ModsDown(void)
            ((GetAsyncKeyState(VK_MENU) & 0x8000) ? KEYMOD_ALT : 0);
 }
 
-/* Tick: the menu's keys (the key pressed with exactly its modifiers, the game in front) open or close it. */
+/* Tick calls this. The menu key opens or closes the menu when exactly its modifiers are held. */
 static void MenuKeyTick(void)
 {
     static int was;
@@ -141,7 +139,7 @@ static void KeyName(uint32_t key, char* out, int size)
     CharLowerA(out);
 }
 
-/* The menu's keys as the menu shows them: "ctrl + plus". */
+/* A key with its modifiers as the menu shows them, like "ctrl + plus". */
 static void ComboName(uint32_t key, uint32_t mods, char* out, int size)
 {
     char name[32];
@@ -169,7 +167,7 @@ static void RowDefault(int row, char* out, int size)
     else lstrcpynA(out, *RowFlag((Settings*)s, row) ? "on" : "off", size);
 }
 
-/* The look: greys, the game's fonts, lower case; light grey for what is chosen, gold for the host's. */
+/* Greys in the game's fonts. Light grey marks what is chosen and gold what the host set. */
 #define MENU_TEXT HF_RGBA(207, 207, 207, 255)
 #define MENU_TITLE HF_RGBA(218, 218, 218, 255)
 #define MENU_DIM HF_RGBA(134, 137, 142, 255)
@@ -183,20 +181,20 @@ static int Over(const HfInput* in, float x0, float y0, float x1, float y1)
     return in->x >= x0 && in->x < x1 && in->y >= y0 && in->y < y1;
 }
 
-/* Every size in the menu, in the screen's units (1080 high, whatever the resolution), times this. */
+/* Every size in the menu is in the screen's units (1080 high at any resolution) times this. */
 #define MENU_SCALE 1.17f
 #define K(n) ((n) * MENU_SCALE)
 #define MENU_HOT_LINE HF_RGBA(150, 153, 158, 255)    /* an outline under the mouse */
-#define MENU_FOCUS_LINE HF_RGBA(214, 214, 214, 255)  /* ... and a box waiting for a key */
+#define MENU_FOCUS_LINE HF_RGBA(214, 214, 214, 255)  /* the outline of a box waiting for a key */
 
-/* A box of the menu: 1 when it is clicked. Looks: 0 a plain box, 1 chosen (light), 2 an outline (an unchosen
- * choice), 3 the host's chosen, 4 off, 5 a plain box with the focus (waiting for a key). */
-static int m_box_hit; /* render thread: the mouse is over a box this frame */
+/* Returns 1 when the box is clicked. Looks are 0 plain, 1 chosen (light), 2 an outline (a choice not chosen), 3 the
+ * host's choice, 4 off, 5 plain with the focus (waiting for a key). */
+static int m_box_hit; /* render thread, set when the mouse is over a box this frame */
 static int MenuBox(const HfDraw* d, const HfInput* in, float x0, float y0, float x1, float y1, const char* text,
                    int look)
 {
     int enabled = look != 3 && look != 4;
-    if (Over(in, x0, y0, x1, y1)) m_box_hit = 1; /* (on or off: not a place to drag the menu from) */
+    if (Over(in, x0, y0, x1, y1)) m_box_hit = 1; /* even a disabled box is no place to drag the menu from */
     int over = enabled && Over(in, x0, y0, x1, y1);
     HfColour fill, line, ink;
     float thick = 1.0f;
@@ -224,7 +222,7 @@ static int MenuBox(const HfDraw* d, const HfInput* in, float x0, float y0, float
     return over && (in->pressed & HF_MOUSE_LEFT) != 0;
 }
 
-/* The co-op mark: a small solid crown, centred at x, y. */
+/* The co-op mark, a small solid crown centred at x, y. */
 static void SharedMark(const HfDraw* d, float x, float y, HfColour colour)
 {
     static const HfPoint kCrown[7] = { { 1.5f, 8.6f }, { 1.5f, 2.6f }, { 4.6f, 5.4f }, { 7.0f, 1.2f }, { 9.4f, 5.4f },
@@ -234,7 +232,7 @@ static void SharedMark(const HfDraw* d, float x, float y, HfColour colour)
     d->polygon(points, 7, colour);
 }
 
-/* The row's setting differs between two settings (the draft and what is saved: the row is marked " *"). */
+/* 1 when the row's setting differs between a and b. */
 static int RowChanged(const Settings* a, const Settings* b, int row)
 {
     switch (row)
@@ -248,7 +246,7 @@ static int RowChanged(const Settings* a, const Settings* b, int row)
     }
 }
 
-/* Text wrapped at spaces to `width` (drawn when `draw`): the y after its last line. */
+/* Wraps text at spaces to `width` and returns the y after its last line. With `draw` 0 it only measures. */
 static float MenuWrap(const HfDraw* d, float x, float y, float width, const char* text, float size, uint32_t face,
                       HfColour colour, int draw)
 {
@@ -279,8 +277,8 @@ static float MenuWrap(const HfDraw* d, float x, float y, float width, const char
     return y;
 }
 
-/* A card at the mouse: a first line in the heavier face (light: the regular one, in the descriptions' grey, as the
- * version's release date has it), then (body not NULL) more in the regular one, wrapped. Kept on the screen. */
+/* A card at the mouse, kept on the screen. The first line is in the heavier face, or with `light` in the regular face
+ * and the descriptions' grey. `body`, when not NULL, is wrapped under it. */
 static void HoverCard(const HfDraw* d, const HfInput* in, const char* first, const char* body, int light)
 {
     const float size = K(13.0f), line = size * 1.35f, inset = K(10.0f);
@@ -300,17 +298,15 @@ static void HoverCard(const HfDraw* d, const HfInput* in, const char* first, con
                  HF_RGBA(167, 170, 174, 255), 1);
 }
 
-static char g_version[24];  /* the mod's version, its release date and its id, from its manifest (MenuVersion), ""
-                             * unknown */
+static char g_version[24];  /* version, release date and id from the manifest (MenuVersion), "" when unknown */
 static char g_released[24];
 static char g_id[64];
-static float m_wheel;       /* render thread: a wheel's part of a notch over a number */
-static float m_move_x, m_move_y;   /* render thread: how far the menu was dragged from the middle (kept until the game
-                                    * closes) */
-static int m_dragging;             /* ... being dragged by its title line */
-static float m_grab_x, m_grab_y;   /* ... the mouse's place then, less the move */
+static float m_wheel;       /* render thread, the part of a wheel notch left over on a number row */
+static float m_move_x, m_move_y;   /* render thread, how far the menu was dragged from the middle */
+static int m_dragging;             /* being dragged by its title line */
+static float m_grab_x, m_grab_y;   /* the mouse's place when the drag began, less the move */
 
-/* A string field of a small JSON object (the manifest's), into out; "" when it has none. */
+/* Copies a string field of a small JSON object into out, "" when the object has none. */
 static void JsonText(const char* json, const char* key, char* out, size_t size)
 {
     char quoted[40];
@@ -327,9 +323,8 @@ static void JsonText(const char* json, const char* key, char* out, size_t size)
     out[n] = 0;
 }
 
-/* The version beside the title, its release date (the version's hover card) and the mod's id (the title's): "version",
- * "released" (yyyy-mm-dd) and "id" in the mod's hellforge-mod.json, read once at the start. HellForge reads the fields
- * it knows and leaves the others ("released" is this mod's own, as is "author", which nothing reads). */
+/* Reads "version", "released" (yyyy-mm-dd) and "id" from the mod's hellforge-mod.json, once at the start. HellForge
+ * reads the fields it knows and leaves the others, so "released" can be this mod's own. */
 static void MenuVersion(void)
 {
     const char* folder = hf->mod_folder(self);
@@ -345,7 +340,7 @@ static void MenuVersion(void)
     JsonText(text, "id", g_id, sizeof g_id);
 }
 
-/* What the crown means, for its hover card: as the player is now. */
+/* The crown's hover card, worded for the player's role now. */
 static const char* SharedTitle(const MenuView* v)
 {
     return v->host_on ? "using host configuration" : "shared in co-op";
@@ -372,7 +367,7 @@ static int MenuDraw(void* user, const HfDraw* d, const HfInput* in, float dt)
                                    "game starts, so anything you change here reverts when you restart. close the "
                                    "game and delete that file to keep your changes.";
 
-    /* 575 units wide (460 times the scale), as tall as its rows, in the middle of the screen (1080 units high) */
+    /* as tall as its rows, in the middle of the screen */
     const float width = K(460.0f), pad = K(16.0f), row_h = K(26.0f), head_h = K(26.0f), ctl_w = K(92.0f);
     const float title_h = K(44.0f);
     float note_h = 0.0f;
@@ -394,14 +389,14 @@ static int MenuDraw(void* user, const HfDraw* d, const HfInput* in, float dt)
     const float top = (d->height - height) * 0.5f + m_move_y;
     const float bottom = top + height, ctl_x = right - pad - ctl_w;
     m_box_hit = 0;
-    int hit = 0; /* the mouse is over something of the menu's this frame (a box, a row, a card's place): no drag */
-    d->rect(0.0f, 0.0f, d->width, d->height, HF_RGBA(0, 0, 0, 107), 0, 0.0f); /* the game goes on behind */
+    int hit = 0; /* the mouse is over a row this frame, so a press there doesn't drag */
+    d->rect(0.0f, 0.0f, d->width, d->height, HF_RGBA(0, 0, 0, 107), 0, 0.0f); /* the dim over the game */
     d->rect(left, top, right, bottom, HF_RGBA(12, 13, 15, 240), HF_RGBA(44, 46, 50, 255), 1.0f);
 
-    /* the title and the version, centred together; the version's hover card has its release date */
-    const char* card_first = NULL; /* the hover card: first line, and its body (NULL: none) */
+    /* the title and the version, centred together */
+    const char* card_first = NULL; /* the hover card's first line and body, NULL for none */
     const char* card_body = NULL;
-    int card_light = 0; /* ... its first line in the regular face, dimmed (the version's release date) */
+    int card_light = 0; /* the first line in the regular face, dimmed */
     char card_text[64];
     float title_w = d->text_width("more stratagem slots", K(18.0f), HF_FACE_TITLE);
     float version_w = g_version[0] ? d->text_width(g_version, K(13.0f), HF_FACE_BODY) : 0.0f;
@@ -410,7 +405,7 @@ static int MenuDraw(void* user, const HfDraw* d, const HfInput* in, float dt)
     d->text(tx, ty, "more stratagem slots", K(18.0f), HF_FACE_TITLE, HF_ALIGN_LEFT, MENU_TITLE);
     if (g_id[0] && !m_dragging && Over(in, tx - K(2.0f), ty - K(11.0f), tx + title_w + K(2.0f), ty + K(11.0f)))
     {
-        card_first = g_id; /* the title's hover card: the mod's id, as the version's has its date */
+        card_first = g_id; /* the title's hover card shows the mod's id */
         card_light = 1;
     }
     if (g_version[0])
@@ -425,8 +420,7 @@ static int MenuDraw(void* user, const HfDraw* d, const HfInput* in, float dt)
         }
     }
 
-    /* a key for the row waiting for one: any key but Esc (it closes the menu), a mouse button or a modifier alone; the
-     * menu key's row takes the modifiers held with it */
+    /* the row waiting for a key takes any key but Esc (which closes the menu), a mouse button or a lone modifier */
     if (m_capture >= 0)
         for (uint32_t i = 0; i < in->key_count && i < 16; i++)
         {
@@ -459,11 +453,11 @@ static int MenuDraw(void* user, const HfDraw* d, const HfInput* in, float dt)
             d->rect(gx + gw + K(8.0f), hy, right - pad, hy + K(1.0f), MENU_LINE, 0, 0.0f);
             y += head_h;
         }
-        int host = v.host_on && RowShared(row); /* the host's while joined */
+        int host = v.host_on && RowShared(row); /* the host's value while joined */
         float y0 = y, y1 = y + row_h, cy = y + row_h * 0.5f, by0 = cy - K(10.0f), by1 = cy + K(10.0f);
         int on_row = !m_dragging && Over(in, left, y0, right, y1);
-        if (on_row) hit = 1; /* a row is never a place to drag from */
-        float name_x1 = ctl_x - K(6.0f); /* the card: the row up to its control (a gap short of it) */
+        if (on_row) hit = 1;
+        float name_x1 = ctl_x - K(6.0f); /* the tip's card shows over the row up to its control, a gap short of it */
         int on_name = on_row && in->x < name_x1;
         if (on_name) d->rect(left + 1.0f, y0, name_x1, y1, HF_RGBA(29, 31, 35, 255), 0, 0.0f);
         char name[48];
@@ -498,7 +492,7 @@ static int MenuDraw(void* user, const HfDraw* d, const HfInput* in, float dt)
             uint32_t* value = row == ROW_SLOTS ? &m_draft.slots : &m_draft.collapse_rows;
             uint32_t lo = row == ROW_SLOTS ? GAME_SLOTS : 2, hi = row == ROW_SLOTS ? MAX_SLOTS : MAX_SLOTS / PER_ROW;
             uint32_t shown = host ? v.host_slots : *value;
-            /* the mouse wheel over the row: up adds one, as on the loadout card's control */
+            /* wheel up over the row adds one, as on the loadout card's control */
             if (on_row && !host && in->wheel != 0.0f)
             {
                 m_wheel += in->wheel;
@@ -516,7 +510,7 @@ static int MenuDraw(void* user, const HfDraw* d, const HfInput* in, float dt)
                 used = 1;
             }
             float nx0 = ctl_x + K(25.0f), nx1 = ctl_x + K(67.0f);
-            int hot = !host && Over(in, nx0, by0, nx1, by1); /* the number's box: an outline like a button's */
+            int hot = !host && Over(in, nx0, by0, nx1, by1); /* the number's box gets an outline like a button's */
             d->rect(nx0, by0, nx1, by1, HF_RGBA(22, 23, 26, 255), hot ? MENU_HOT_LINE : HF_RGBA(68, 71, 76, 255), 1.0f);
             wsprintfA(text, "%u", shown);
             d->text((nx0 + nx1) * 0.5f, cy, text, K(13.0f), HF_FACE_TITLE, HF_ALIGN_CENTRE,
@@ -542,7 +536,7 @@ static int MenuDraw(void* user, const HfDraw* d, const HfInput* in, float dt)
         {
             if (m_capture == row && row == ROW_MENU_KEY)
             {
-                /* the modifiers held so far, as they are pressed: "ctrl + ..." */
+                /* the modifiers held so far, like "ctrl + ..." */
                 uint32_t mods = ModsDown();
                 if (mods == 0) lstrcpyA(text, "press a key");
                 else
@@ -560,10 +554,10 @@ static int MenuDraw(void* user, const HfDraw* d, const HfInput* in, float dt)
         }
         y += row_h;
     }
-    if (clicked && !used) m_capture = -1; /* a click elsewhere: no key after all */
+    if (clicked && !used) m_capture = -1; /* a click elsewhere cancels the wait for a key */
     InterlockedExchange(&g_menu_capturing, m_capture >= 0);
 
-    /* the old file's note, then the legend (its card says what the crown means) and the buttons */
+    /* the old file's note, then the legend and the buttons */
     y += K(14.0f);
     if (v.old_file)
         y = MenuWrap(d, left + pad, y, width - 2.0f * pad, kOldNote, K(12.0f), HF_FACE_BODY, MENU_NOTE, 1) + K(8.0f);
@@ -592,16 +586,14 @@ static int MenuDraw(void* user, const HfDraw* d, const HfInput* in, float dt)
     if (MenuBox(d, in, dx0, fy0, dx1, fy1, "defaults", memcmp(&m_draft, &kDefaults, sizeof m_draft) != 0 ? 2 : 4))
         m_draft = kDefaults;
 
-    /* a press on the menu where nothing takes it (the title line with the title and the version, the headers, the gaps,
-     * the legend and the footer's middle) drags it: their hover cards take no click. Only the rows (crowns included)
-     * and the boxes keep it. Known only now, with everything drawn */
+    /* a press on the menu that no row or box took drags it, which is known only now, with everything drawn */
     if (!m_dragging && (in->pressed & HF_MOUSE_LEFT) && Over(in, left, top, right, bottom) && !hit && !m_box_hit)
     {
         m_dragging = 1;
         m_grab_x = in->x - m_move_x;
         m_grab_y = in->y - m_move_y;
     }
-    if (card_first != NULL) HoverCard(d, in, card_first, card_body, card_light); /* last: over everything */
+    if (card_first != NULL) HoverCard(d, in, card_first, card_body, card_light); /* last, so it is over everything */
     return 1;
 }
 
@@ -629,7 +621,7 @@ static void AddMenu(const HfApi* api, HfMod* mod)
         return;
     }
     MenuVersion();
-    /* no key of its own: MenuKeyTick opens and closes it (static: the docs say only its name is copied) */
+    /* no key of its own, MenuKeyTick opens and closes it. Static because the docs say only its name is copied. */
     static const HfScreen screen = { sizeof(HfScreen), "More Stratagem Slots settings", 0, HF_SCREEN_MODAL, NULL,
                                      MenuDraw, MenuOpened, NULL };
     g_menu_id = api->add_screen(mod, &screen);

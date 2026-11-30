@@ -1,26 +1,24 @@
 /* ---- the count control ------------------------------------------------------------------------------------------- */
 
-/* A bar under the strip on the local player's card: "-", the count, "+". A click on - or +, the mouse wheel over the
- * bar, or a number typed after a click on the count changes the player's own slots, as the settings menu does (saved,
- * then in force), and every card follows at once (Recount). Off (grey) during a mission and at 4 or 20; not there
- * while joined. The mouse only (and the keyboard for typing). Made like the strip: boxes, filled rectangles, texts and
- * frames of the game's own, linked under the panel. */
+/* A bar under the strip on the local player's card with "-", the count and "+". A click on - or +, the mouse wheel
+ * over the bar, or a number typed after a click on the count changes the player's own slots as the settings menu does
+ * (saved, then in force), and every card follows at once (Recount). Grey during a mission and at 4 or 20, not there
+ * while joined. Mouse only, with the keyboard for typing. Made like the strip, from nodes of the game's own. */
 static int CountLocked(void);       /* see "settings in force" */
 static int SetCount(uint32_t slots);
 static uint32_t OwnSlots(void);
 static volatile LONG64 g_ctl_wheel_until; /* GetTickCount64: the mouse hook takes the wheel for the bar until then */
 static volatile LONG g_ctl_wheel_steps;   /* + up, - down */
-static volatile LONG g_ctl_editing; /* the count is being typed (the local card's): the keyboard hook takes every key */
+static volatile LONG g_ctl_editing; /* the count is being typed, so the keyboard hook takes every key */
 static volatile LONG64 g_ctl_edit_seen; /* GetTickCount64 of the last update that saw it (the hook lets go 250 ms on) */
-static char g_ctl_typed[4];         /* ... what was typed so far */
+static char g_ctl_typed[4];         /* the digits typed so far */
 static volatile LONG g_ctl_clicked;  /* the mouse hook saw a left click (a click elsewhere ends the typing) */
 static int g_keyboard_ok;            /* the keyboard hook is in (typing needs it) */
-/* Keys the keyboard hook took while typing, for the game thread (a ring of 16, the hook's thread writes) */
+/* Keys the keyboard hook took while typing. The hook's thread writes the ring, the game thread reads it. */
 static SRWLOCK g_typed_lock = SRWLOCK_INIT;
 static uint32_t g_typed_keys[16], g_typed_head, g_typed_tail;
 
-/* Each part's look: 0 plain, 1 hovered, 2 being typed into (yellow), 3 off (grey). As the strip's: the frame thicker
- * and white or yellow when hovered or typed into. */
+/* look: 0 plain, 1 hovered, 2 being typed into (yellow), 3 off (grey). */
 static void CtlPartDraw(Panel* p, int part, int look)
 {
     if (look == p->ctl_looks[part]) return;
@@ -50,7 +48,7 @@ static void CtlDraw(Panel* p)
     char text[8];
     if (g_ctl_editing) wsprintfA(text, "%s_", g_ctl_typed);
     else wsprintfA(text, "%u", g_slots);
-    LabelText(p->ctl + CTL_PART(CTL_COUNT_PART) + CTL_PART_TEXT, text); /* (only when it changed) */
+    LabelText(p->ctl + CTL_PART(CTL_COUNT_PART) + CTL_PART_TEXT, text); /* only when it changed */
     int locked = CountLocked();
     int minus_on = !locked && g_slots > GAME_SLOTS, plus_on = !locked && g_slots < MAX_SLOTS;
     CtlPartDraw(p, CTL_MINUS_PART, !minus_on ? 3 : p->ctl_hover == CTL_MINUS_PART ? 1 : 0);
@@ -58,7 +56,7 @@ static void CtlDraw(Panel* p)
     CtlPartDraw(p, CTL_COUNT_PART, locked ? 3 : g_ctl_editing ? 2 : p->ctl_hover == CTL_COUNT_PART ? 1 : 0);
 }
 
-/* One part: a box at x in the bar, a filled rectangle 5 inside it, a text in its middle and a frame round it. */
+/* One part of the bar. 0 when one of its nodes got another UI context than `want`. */
 static int CtlPart(uint8_t* bar, int part, float x, float width, uint64_t want)
 {
     uint8_t *box = bar + CTL_PART(part), *fill = box + CTL_PART_FILL, *text = box + CTL_PART_TEXT,
@@ -105,7 +103,7 @@ static void BuildCtl(Panel* p, uint64_t want, const char* how)
     p->ctl_ok = p->ctl_shown = 0;
     p->ctl_hover = -1;
     p->ctl_looks[0] = p->ctl_looks[1] = p->ctl_looks[2] = -1;
-    if (!g_fold_on) return; /* (the strip's code: boxes, rectangles and text) */
+    if (!g_fold_on) return; /* the strip's code, for boxes, rectangles and text */
     uint8_t* bar = p->ctl;
     memset(bar, 0, CTL_BYTES);
     node_init(bar, NODE_KIND_BOX);
@@ -121,16 +119,15 @@ static void BuildCtl(Panel* p, uint64_t want, const char* how)
     node_set_pivot(bar, 0);
     node_set_anchor(bar, 0);
     node_add_child(p->panel, bar, 0); /* placed by PlaceSlots */
-    LabelText(bar + CTL_PART(CTL_MINUS_PART) + CTL_PART_TEXT, "-"); /* (texts once linked, as the strip's) */
+    LabelText(bar + CTL_PART(CTL_MINUS_PART) + CTL_PART_TEXT, "-"); /* texts once linked, as the strip's */
     LabelText(bar + CTL_PART(CTL_PLUS_PART) + CTL_PART_TEXT, "+");
     p->ctl_ok = 1;
     CtlDraw(p);
 }
 
-/* Typing the count: a click on it, then digits (top row or numpad) and Backspace; Enter or a click elsewhere puts the
- * number in, Esc drops it. While typing, the keyboard hook (on the wheel's thread) takes every key before the game sees
- * it (Windows keys and Alt+Tab aside), so nothing else of the game's reacts; it lets go by itself if the card stops
- * updating. */
+/* Typing the count starts with a click on it. Enter or a click elsewhere puts the number in, Esc drops it. While
+ * typing, the keyboard hook (on the wheel's thread) takes every key before the game sees it, Windows keys and Alt+Tab
+ * aside. It lets go by itself if the card stops updating. */
 static void CtlEditEnd(int keep)
 {
     if (!g_ctl_editing) return;
@@ -171,7 +168,7 @@ static void CtlEditKeys(void)
     }
 }
 
-/* Every frame, from the local card's hover: what the cursor is over, the wheel, the typing. */
+/* Runs every frame, from the local card's hover. */
 static void CtlUpdate(Panel* p, uint8_t* cursor, uint8_t cursor_off)
 {
     /* While a part waits for its layout (a frame drawn thicker or thinner makes its box wait a frame), the hover stays
@@ -206,7 +203,7 @@ static void CtlUpdate(Panel* p, uint8_t* cursor, uint8_t cursor_off)
     CtlDraw(p);
 }
 
-/* A click on the local card (Nav): on -, + or the count. 1 if the bar took it. Any click ends typing. */
+/* A click on the local card, from Nav. 1 if the bar took it. */
 static int CtlClick(Panel* p)
 {
     int part = CtlShown(p) ? p->ctl_hover : -1;

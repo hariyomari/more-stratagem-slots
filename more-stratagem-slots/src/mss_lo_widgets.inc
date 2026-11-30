@@ -1,8 +1,8 @@
 /* ---- the extra widgets (continued) ------------------------------------------------------------------------------- */
 
-/* Builds the extra widgets the way LoadoutCard_BuildPanel builds the game's four, and links them under the panel. A
- * node takes a UI context when it is initialised (node + 248); if the extras did not get the game's four's, they are
- * not linked (built lazily, at another time than the screen's build, they might not). */
+/* Builds the extra widgets the way LoadoutCard_BuildPanel builds the game's four. A node takes a UI context when it is
+ * initialised (node + 248). Extras that did not get the game's four's are not linked. Built lazily, at another time
+ * than the screen's build, they might not get it. */
 static void BuildExtras(Panel* p, const char* how)
 {
     p->strip_built = p->strip_ok = p->strip_focus = p->strip_hover = 0;
@@ -56,16 +56,14 @@ static void FitPanel(Panel* p)
     if (height != want) node_set_size(panel, Vec2(width, want));
 }
 
-/* Where the slots go: the game's four (and the booster box) move up by the rows shown under them, and those rows take
- * their place and below; the UI's y grows upwards, from the panel's bottom. With a strip, it has the place at the
- * bottom and every row is STRIP_STEP higher; folded, the rows under the game's four go far to the right, out of sight.
- * On the way between the two (FoldOpen) the game's four are a part of the way up, and a row under them is at its
- * place once they have passed half of it, fading in until they have passed all of it: nothing cuts a row off, so it
- * cannot slide out from behind the strip. The fade is the alpha of the widget's box, which SlotWidget_ApplyState
- * sets too (1.0, or 0.5 for a locked slot) at each change of the slot's state; it is set here again at each step.
- * pick_row >= 0: the stratagem picker is open on a slot of that row. The card then shows one row, at the game's row's
- * usual place (the rest of the panel is behind the card's header): that row goes there, the others and the strip past
- * the card's right edge. */
+/* The game's four and the booster box move up by the rows shown under them. The UI's y grows upwards, from the
+ * panel's bottom. The strip has the place at the bottom, and hidden rows go far to the right.
+ * While the fold moves (FoldOpen), a row under the game's four is at its place once they have passed half of it,
+ * fading in until they have passed all of it. Nothing cuts a row off, so it cannot slide out from behind the strip.
+ * The fade is the alpha of the widget's box, which SlotWidget_ApplyState sets too (1.0, or 0.5 for a locked slot) at
+ * each change of the slot's state; it is set here again at each step.
+ * pick_row >= 0 means the stratagem picker is open on a slot of that row. The card then shows that row alone, at the
+ * game's row's usual place (the rest of the panel is behind the card's header). */
 #define HIDE_X 4000.0f
 static void PlaceSlots(Panel* p, int pick_row)
 {
@@ -127,8 +125,8 @@ static uint8_t* LocalCard(uint8_t* screen)
     return screen + offset;
 }
 
-/* The layout for the loadout screen's picker state: one row while it picks a stratagem (the target's) or a booster (the
- * game's four, with the booster box), all of them otherwise. */
+/* One row shows while the picker picks a stratagem (the target's) or a booster (the game's four, with the booster
+ * box), all of them otherwise. */
 static void SyncPickLayout(uint8_t* screen)
 {
     uint8_t* card = LocalCard(screen);
@@ -146,10 +144,10 @@ static void SyncPickLayout(uint8_t* screen)
     SyncFold(p); /* the picker's move on to an extra slot unfolds (ClosePicker) */
 }
 
-/* A panel's extra slots, built at its first sight since its build, with the count it had then (build_extra, which
- * BuildPanel sets). None for a card built at 4: it stays the game's until its next build, whatever the count does in
- * between. A panel with no entry was built before the hooks: with the rest of the hooks, the count now (the first
- * screen comes after them anyway); after late hooks none, as its screen may be up already. */
+/* Builds a panel's extra slots at its first sight since its build. NULL when it has none. A card built at 4 stays the
+ * game's until its next build, whatever the count does in between. A panel with no entry was built before the hooks.
+ * It gets the count now (the first screen comes after them anyway), or nothing after late hooks, as its screen may be
+ * up already. */
 static Panel* ReadyPanel(uint8_t* panel, const char* how)
 {
     Panel* p = FindPanel(panel);

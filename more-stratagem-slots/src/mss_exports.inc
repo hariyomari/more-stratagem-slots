@@ -1,12 +1,11 @@
 /* ---- exports ------------------------------------------------------------------------------------------------------ */
 
-/* Functions other code mods call by name (more_stratagem_slots.h, where they are described). Their names and what they
- * do never change: a new version only adds functions. They run on the game thread, as this mod's own work does. */
-static volatile LONG g_page_request = -1; /* mss_set_page: the page asked for, taken by Tick */
-static int g_started;                     /* hellforge_mod_init succeeded: the exports answer */
+/* Other mods call these by name, and more_stratagem_slots.h describes them. A new version only adds functions and
+ * never changes these. They run on the game thread. */
+static volatile LONG g_page_request = -1; /* the page mss_set_page asked for, taken by Tick */
+static int g_started;                     /* hellforge_mod_init succeeded, so the exports answer */
 
-/* The pages answer only as Tick works on them: during a mission, for the local player's picks (checked in the local
- * list), while the list is still the mission's */
+/* The page exports answer only while Tick works the pages. */
 static int PagesLive(void)
 {
     if (!g_started || !g_pager.active || !g_pager.checked || !g_in_mission || g_pager.pages == 0) return 0;
@@ -20,7 +19,7 @@ extern "C" HF_MOD_EXPORT uint32_t mss_slots(void) { return g_started ? g_slots :
 
 extern "C" HF_MOD_EXPORT uint32_t mss_get_slots(const void* card, uint32_t* types, uint32_t capacity)
 {
-    /* a card with no extra slots (built with slots = 4, or before the loadout hooks went in) is the game's: not read */
+    /* a card without extra slots (built at 4, or before the loadout hooks went in) is the game's and isn't read */
     if (!g_started || card == NULL || (types == NULL && capacity != 0)) return 0;
     uint8_t* panel = (uint8_t*)card + CARD_PANEL;
     Panel* p = FindPanel(panel);

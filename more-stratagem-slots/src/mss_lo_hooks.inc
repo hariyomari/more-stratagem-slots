@@ -1,21 +1,21 @@
 /* ---- hooks ------------------------------------------------------------------------------------------------------- */
 
-static int g_in_broadcast;     /* inside that commit */
+static int g_in_broadcast;     /* inside CommitAgain's commit */
 
 static uint32_t BuildPanel(uint8_t* panel)
 {
     uint32_t result = g_build_panel(panel);
     Panel* p = FindPanel(panel);
-    if (p == NULL) p = AddPanel(panel); /* (at 4 too: its entry says it was built at 4) */
-    if (p != NULL) p->built = p->failed = p->strip_ok = 0; /* the build reset the panel's children: link the extras again */
-    if (p != NULL) /* nothing of the old screen's has the focus (BuildExtras sets these too, but not for a card at 4) */
+    if (p == NULL) p = AddPanel(panel); /* at 4 too, its entry says it was built at 4 */
+    if (p != NULL) p->built = p->failed = p->strip_ok = 0; /* the build reset the children, so relink the extras */
+    if (p != NULL) /* the old screen's focus is gone (BuildExtras sets these too, but not for a card at 4) */
     {
         p->focus = p->hover = p->pick_row = -1;
         p->strip_focus = p->strip_hover = 0;
     }
     if (p != NULL) p->remote_seen = 0xFFFFFFFFu;           /* and another player's card fills again */
     if (p != NULL) p->build_extra = g_extra;              /* the count this card keeps until its next build */
-    g_commit_card = NULL; /* one asked for on the screen before waits for this screen's refresh */
+    g_commit_card = NULL; /* a commit asked for on the last screen waits for this screen's refresh */
     ReadyPanel(panel, "panel build");
     return result;
 }
@@ -23,11 +23,10 @@ static uint32_t BuildPanel(uint8_t* panel)
 /* ---- the count's changes on the local card ----------------------------------------------------------------------- */
 
 /* The loadout record keeps what was committed into it. When the count went down, the local card's record may hold more
- * picks after the first four than the card has slots: they would go to the mission without the player ever seeing
- * them. The local card is then committed again, as the game does after a pick (LobbyCard_CommitAndBroadcast: the
- * card's slots into its record, and the loadout to the other players), at the card's next hover, and the picks past
- * the count are gone (a slot taken away is emptied; it comes back empty). The profile keeps its own copy until the
- * player's next pick saves it, and the next loadout screen cuts that again. */
+ * picks after the first four than the card has slots, and they would go to the mission without the player ever seeing
+ * them. The local card is then committed again at its next hover, as the game does after a pick
+ * (LobbyCard_CommitAndBroadcast: the card's slots into its record, and the loadout to the other players). The profile
+ * keeps its own copy until the player's next pick saves it, and the next loadout screen cuts that again. */
 
 static int LocalRecord(const uint8_t* loadout)
 {
@@ -35,12 +34,12 @@ static int LocalRecord(const uint8_t* loadout)
     return peer != 0 && peer == local;
 }
 
-/* After a refresh that ran. A card the hooks did not see built is left as it is. */
+/* Called after a refresh that ran. */
 static void CheckCount(uint8_t* panel, const uint8_t* loadout)
 {
     if (commit_broadcast == NULL || loadout == NULL || g_in_broadcast) return;
     Panel* p = FindPanel(panel);
-    if (p == NULL || (!p->built && p->build_extra != 0)) return; /* not seen built, or its extras failed: as it is */
+    if (p == NULL || (!p->built && p->build_extra != 0)) return; /* not seen built, or its extras failed */
     uint8_t* card = panel - CARD_PANEL;
     if (Get64(card + CARD_RECORD) != (uint64_t)(uintptr_t)loadout) return; /* not the record the commit writes */
     if (RecordPeer(loadout) == 0)
@@ -58,7 +57,7 @@ static void CheckCount(uint8_t* panel, const uint8_t* loadout)
     g_commit_card = card;
 }
 
-/* The card's commit again, at its hover (inside the card's update, as the picker's own commit is). */
+/* Runs from the card's hover, so inside the card's update, where the picker's own commit runs too. */
 static void CommitAgain(uint8_t* panel)
 {
     uint8_t* card = panel - CARD_PANEL;
@@ -72,7 +71,7 @@ static void CommitAgain(uint8_t* panel)
 
 static void Refresh(uint8_t* panel, uint8_t* loadout, uint8_t expanded, uint8_t force)
 {
-    /* The refresh returns early when nothing changed; then the extras are up to date too, once they exist. */
+    /* The refresh returns early when nothing changed. The extras are up to date then too, once they exist. */
     Panel* known = FindPanel(panel);
     int runs = force || known == NULL || !known->built || Get64(panel + PANEL_SHOWN) != (uint64_t)(uintptr_t)loadout ||
                panel[PANEL_EXPANDED] != expanded;
@@ -100,8 +99,8 @@ static void Refresh(uint8_t* panel, uint8_t* loadout, uint8_t expanded, uint8_t 
     CheckCount(panel, loadout);
 }
 
-/* Appends entries for the given types, each with the uses the game's commit gives it (base + ship upgrades), up to
- * `slots` entries in all. */
+/* Appends an entry for each type through the game's own commit, which gives it its uses (base + ship upgrades). Stops
+ * at `slots` entries in all. */
 static uint32_t AppendTypes(uint8_t* loadout, uint32_t count, const uint32_t* types, uint32_t n, uint32_t slots)
 {
     for (uint32_t first = 0; first < n && count < slots; first += GAME_SLOTS)
@@ -154,8 +153,7 @@ static void* Commit(uint8_t* panel, uint8_t* loadout)
     }
     else
     {
-        /* as many as the card's count at its build allows (none at 4: the card is the game's), or the count now for a
-         * card the hooks did not see built */
+        /* The card's count at its build (none at 4), or the count now for a card the hooks did not see built. */
         uint32_t allowed = p != NULL ? p->build_extra : g_extra;
         limit = 0;
         for (uint32_t k = 0; k < saved && k < allowed && count < GAME_SLOTS + allowed; k++, count++, limit++)
@@ -197,10 +195,10 @@ static uint64_t HookSetFocus(uint8_t* panel, uint32_t index)
     return g_set_focus(panel, index);
 }
 
-/* The mouse: after the game's own test of its widgets, the same test of the extra slots. With the virtual cursor the
- * game only draws hover (no index); so do the extra slots. The strip is tested the way the game tests the booster box
- * (a box of its own too), on the local player's card only. While the strip waits for its layout it keeps the hover
- * it had: drawing it hovered changes its frame, and with it the strip would lose the hover that changed it. */
+/* Runs the game's own test of its widgets, then the same test of the extra slots. With the virtual cursor the game
+ * only draws hover (no index), and so do the extra slots. The strip is tested the way the game tests the booster box
+ * (a box of its own too), on the local player's card only. While the strip waits for its layout it keeps the hover it
+ * had, because drawing it hovered changes its frame and the strip would lose the hover that changed it. */
 static uint64_t Hover(uint8_t* panel, uint64_t unused, uint8_t cursor_off)
 {
     uint64_t result = g_hover(panel, unused, cursor_off);
@@ -225,8 +223,8 @@ static uint64_t Hover(uint8_t* panel, uint64_t unused, uint8_t cursor_off)
     }
     if (p->strip_ok)
     {
-        /* another player's card takes no input of the game's: its strip is tested with the mouse whenever it is in use,
-         * and its click read here (a press of the left button while over it) */
+        /* Another player's card takes no input of the game's, so its strip is tested whenever the mouse is in use and
+         * its click is read here. */
         int local = panel[PANEL_EXPANDED] != 0;
         int can = local ? !cursor_off : InputModes()[MODE_MOUSE] && !InputModes()[MODE_VIRTUAL_CURSOR];
         int over = can && p->pick_row < 0 &&
@@ -246,14 +244,13 @@ static uint64_t Hover(uint8_t* panel, uint64_t unused, uint8_t cursor_off)
         }
     }
     if (p->ctl_shown) CtlUpdate(p, cursor, cursor_off);
-    SyncFold(p); /* after the tests: they set a slot's state, and with it its alpha */
+    SyncFold(p); /* after the tests, which set a slot's state and with it its alpha */
     return result;
 }
 
-/* Rows: down from the game's four into the rows under them and back up, the same column; left and right along a row
- * of extra slots (off the card at its ends, as from the game's row). The strip is under the last slot of every column
- * that is shown: down to it, up from it into the column the focus came down, and off the card to its left and right.
- * NAV_PASS: the game's own handling. */
+/* Up and down stay in the same column. Left and right leave the card at a row's ends, as they do from the game's row.
+ * The strip is under the last slot of every column, and up from it goes back into the column the focus came down.
+ * NAV_PASS leaves the move to the game. */
 #define NAV_PASS 0xFFu
 static uint64_t RowNav(Panel* p, int32_t dir)
 {
@@ -317,7 +314,7 @@ static uint64_t RowNav(Panel* p, int32_t dir)
             return NAV_MOVED;
         }
         play_sound(0, SOUND_MOVE);
-        if (up && slot < 2 * PER_ROW) /* the row under the game's four: up into them */
+        if (up && slot < 2 * PER_ROW) /* from the row under the game's four, up into them */
         {
             UnfocusExtra(p);
             g_set_focus(panel, col);
@@ -343,9 +340,9 @@ static uint64_t RowNav(Panel* p, int32_t dir)
     return NAV_PASS;
 }
 
-/* Clicks on an extra slot and on the strip, the select button on the strip, and the controller's way into and along
- * them (RowNav). The game takes the select button the same way: on the local player's card, the mouse's on what it
- * is over and the controller's on what has the focus. NAV_MOVED is its "handled, nothing to open". */
+/* Clicks on an extra slot and on the strip, the select button on the strip, and the controller's moves (RowNav). The
+ * game takes the select button the same way: on the local player's card, the mouse's on what it is over and the
+ * controller's on what has the focus. NAV_MOVED is its "handled, nothing to open". */
 static uint64_t Nav(uint8_t* panel, uint8_t* input, uint64_t unused, uint8_t nav_on)
 {
     Panel* p = FindPanel(panel);
@@ -372,14 +369,14 @@ static uint64_t Nav(uint8_t* panel, uint8_t* input, uint64_t unused, uint8_t nav
         uint64_t moved = RowNav(p, nav_dir(input));
         if (moved != NAV_PASS) return moved;
     }
-    /* The rest (the select button with an extra slot focused: the game sees its slot 4 focused, opens the picker in
-     * stratagem mode, and OpenPicker below retargets it). */
+    /* On the select button with an extra slot focused, the game sees its slot 4 focused and opens the picker in
+     * stratagem mode. OpenPicker below retargets it. */
     return g_nav(panel, input, unused, nav_on);
 }
 
 static double OpenPicker(uint8_t* screen, uint64_t unused)
 {
-    /* The focused extra slot from before the call: the open itself may touch the card's focus. */
+    /* Read before the call because the open itself may touch the card's focus. */
     Panel* p = FindPanel(LocalCard(screen) + CARD_PANEL);
     int focus = p != NULL && p->built ? p->focus : -1;
     double result = g_open_picker(screen, unused);
@@ -406,8 +403,8 @@ static uint8_t PickerInput(uint8_t* screen, uint64_t input)
     return result;
 }
 
-/* A pick into slot 5+: into the extra widget (the commit that follows puts it in the record). The game's network
- * message for one slot is not sent for these; the commit's caller sends the whole loadout. */
+/* A pick into slot 5 and up goes into the extra widget, and the commit that follows puts it in the record. The game's
+ * network message for one slot is not sent for these. The commit's caller sends the whole loadout. */
 static void SetSlot(uint8_t* card, uint32_t slot, uint32_t stable)
 {
     if (g_picking_screen != NULL) g_picked = 1;
@@ -418,8 +415,8 @@ static void SetSlot(uint8_t* card, uint32_t slot, uint32_t stable)
         return;
     }
     if (p == NULL || !p->built) return;
-    /* The picker never sets a locked slot, nor stable id 0; another mod calling the setter (a preset) might: a locked
-     * slot stays empty, and 0 empties the slot, as the refresh does with type 0. */
+    /* The picker never sets a locked slot or stable id 0, but another mod calling the setter (a preset) might. A
+     * locked slot stays empty, and 0 empties the slot, as the refresh does with type 0. */
     uint8_t* w = Extra(p, slot - GAME_SLOTS);
     if (Locked(w)) return;
     uint32_t type = stable != 0 ? stable_to_type(stable) : 0;
@@ -427,8 +424,8 @@ static void SetSlot(uint8_t* card, uint32_t slot, uint32_t stable)
     LOG_ONCE(LOG_PICK, "slot %u set to type %u (stable id %u)", slot + 1, type, stable);
 }
 
-/* After a pick the game moves on to an empty one of its four, or closes the picker when they are full: then move on
- * to an empty extra slot instead. Not the back button's close (no slot was set), nor another view of the card. */
+/* After a pick the game moves on to an empty one of its four, or closes the picker when they are full. The picker then
+ * moves to an empty extra slot. Not on the back button's close (no slot was set) or another view of the card. */
 static uint64_t ClosePicker(uint8_t* screen, uint64_t unused)
 {
     uint8_t* card = LocalCard(screen);
@@ -442,7 +439,7 @@ static uint64_t ClosePicker(uint8_t* screen, uint64_t unused)
                 uint8_t* w = Extra(p, k);
                 if (Get32(w + WIDGET_TYPE) != 0 || Locked(w)) continue;
                 Put32(screen + SCREEN_PICKER_SLOT, GAME_SLOTS + k);
-                p->folded = 0; /* the picks from here on are in the rows the fold hides: show them */
+                p->folded = 0; /* the picks from here on are in rows the fold hides, so unfold */
                 FocusExtra(p, (int)k);
                 LOG_ONCE(LOG_PICK, "picker moves on to extra slot %u", k + GAME_SLOTS + 1);
                 SyncPickLayout(screen);

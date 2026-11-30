@@ -1,24 +1,17 @@
 /* More Stratagem Slots: more than four stratagem slots in the HELLDIVERS 2 loadout.
  *
- * Loadout: every loadout card shows slots 5..N in rows of four under the game's four, filled from the loadout record,
- * and the loadout screen's commit keeps them in the record with the uses the game itself computes. So a loadout of more
- * than four shows, saves and goes into the mission. A loadout of many rows starts folded: the game's row only, and a
- * strip under it that shows the other rows and hides them again. See "the fold strip".
- * Picking: the extra slots take focus (controller/keyboard: down from the game's four; mouse: hover and click), the
- * picker opens on them and writes into them, and after a pick the picker moves on to an empty extra slot once the
- * game's four are full. The game's own focus index never leaves the values it knows (0-11): an extra slot's focus is
- * this mod's, with the game's focus parked on slot 4 (index 3) so the picker opens in stratagem mode, and the picker's
- * target slot (screen + 10268) is then set to 4 + k.
- * Pages: the game's in-mission list holds 16 in all (its lists of 16, research/audit-findings.md). Past that, the
- * picks take turns in it a page at a time (Q/E while the list is open); the rest wait in this mod with their uses and
- * cooldowns. See "pages". The page changes at any time: a stratagem in hand stays in the list through the change. See
- * "the stratagem in hand".
- * Four slots (slots = 4): no extra slots, so the loadout screen is left to the game (none of its hooks go in until the
- * count first goes above 4). The pages and the guards on the limit of 16 still do, for what other mods add to the list.
- * Settings (see "settings"): read at the start, changed in the game by the settings menu (see "the settings menu") and
- * saved under the game's %LOCALAPPDATA%, with slots and page_lock following the host in co-op (see "the host's
- * settings"). Every loadout card builds all 16 extra slots and shows the count in force, following a change at once
- * (Recount); the local card has a count control under its slots (see "the count control").
+ * On the loadout screen every card shows slots 5..N in rows of four under the game's four, and the screen's commit
+ * keeps them in the loadout record, so they save and go into the mission. The game's focus index never leaves the
+ * values it knows (0-11), so an extra slot's focus is this mod's (see "focus").
+ * The game's in-mission list holds 16. Past that the picks take turns in it a page at a time (see "pages"), and the
+ * rest wait in this mod with their uses and cooldowns.
+ * With slots = 4 the loadout screen is left to the game. The pages still work, for what other mods add to the list.
+ * The settings are read at the start and changed in the game from the settings menu. In co-op slots and page_lock
+ * follow the host.
+ *
+ * The source builds as this one file, which includes the group files below in order. mss_game has the game's
+ * addresses and layouts, mss_state the globals, mss_lo_* the loadout screen and mss_mi_* the mission. The rest hold
+ * the exports, the settings and the start. Each begins with a banner, and other comments name a section by it.
  *
  * game.dll 25480438; research and RVAs in research/README.md ("The loadout card"):
  *   panel P = card + 23416. P + 36544: the 4 slot widgets (0x12A8 each, type at +0x128C). The panel's fields continue

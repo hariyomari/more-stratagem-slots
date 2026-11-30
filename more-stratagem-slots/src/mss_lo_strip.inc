@@ -1,21 +1,18 @@
 /* ---- the fold strip ---------------------------------------------------------------------------------------------- */
 
-/* A loadout of collapse_rows rows or more (2 by default: more than 8 slots) has a strip under its slots, unless
- * collapse is off. Folded, the card shows the game's four and the strip, with the number of slots it hides
- * ("SHOW [+12]"); a click on the strip, or the select button with the focus on it, shows the rows under the game's
- * four, above the strip ("HIDE [-12]"), and the same hides them again. So the card is only as tall as its rows while
- * the player wants to see them: the equipment row is anchored to the panel's top, and whatever another mod draws by
- * it goes up with every row (Dedicated Melee Slot's pick box left the screen with 16 slots and more).
- * The fold is one for every card, the other players' too (their strips show it and take no input), and every build of
- * the loadout screen starts folded: LoadoutCard_BuildPanel runs once for each card of each screen (two visits in one
+/* A loadout of collapse_rows rows or more (2 by default, so more than 8 slots) has a strip under its slots unless
+ * collapse is off. Folded, the card shows the game's four and the strip ("SHOW [+12]"). A click on the strip, or the
+ * select button with the focus on it, shows the other rows above it ("HIDE [-12]"). So the card is only tall while
+ * the player wants to see the rows. The equipment row is anchored to the panel's top, and whatever another mod draws
+ * by it goes up with every row (Dedicated Melee Slot's pick box left the screen with 16 slots and more).
+ * Every card has its own fold, the other players' too (their strips show it and take no input), and starts folded at
+ * each build of the loadout screen. LoadoutCard_BuildPanel runs once for each card of each screen (two visits in one
  * session built the cards twice, at new addresses), and it is the only code that zeroes the panel's shown loadout.
- * A panel lays its slots out for the fold in the hooks that are given it (SyncFold), never from the table: an entry
- * outlives its panel.
- * The rows open and close over FOLD_SECONDS, unless collapse_animate is off: each panel has how far its rows are open
- * (fold_pos), and SyncFold moves it towards the fold by the time that has passed and lays the panel out for it, every
- * frame until it is there (the card's update calls the hover hook every frame). The game has tweens of its own for a
- * node's place, size and alpha, but a tween holds its node until it ends, and the extra slots are not the game's to
- * tear down.
+ * A panel is laid out in the hooks that are given it (SyncFold), never from the table, as an entry outlives it.
+ * The rows open and close over FOLD_SECONDS unless collapse_animate is off. SyncFold moves fold_pos towards the fold
+ * every frame until it is there (the card's update calls the hover hook every frame). The game has tweens of its own
+ * for a node's place, size and alpha, but a tween holds its node until it ends, and the extra slots are not the
+ * game's to tear down.
  * Research: research/loadout-fold-findings.md. */
 static void LabelText(uint8_t* node, const char* text);
 static void SyncFold(Panel* p);
@@ -32,8 +29,8 @@ static int Folded(const Panel* p) { return p->strip_ok && p->folded; }
 
 static float Smooth(float t) { return t * t * (3.0f - 2.0f * t); }
 
-/* How much of the rows under the game's four shows, 0 to 1: fold_pos eased at both ends (smoothstep, as the game
- * eases the card's own change of size). A panel without a strip in use shows them all. */
+/* How much of the rows under the game's four shows, 0 to 1. fold_pos eased at both ends (smoothstep, as the game
+ * eases the card's own change of size). */
 static float FoldOpen(const Panel* p)
 {
     return p->strip_ok ? Smooth(p->fold_pos) : 1.0f;
@@ -42,19 +39,18 @@ static float FoldOpen(const Panel* p)
 /* How far the strip is in, 0 to 1, eased. */
 static float StripIn(const Panel* p) { return p->strip_built ? Smooth(p->strip_pos) : 0.0f; }
 
-/* The strip is in use with collapse_rows rows or more, and collapse on: on every card, each folding its own. */
+/* In use with collapse on and collapse_rows rows or more. */
 static int StripWanted(const Panel* p) { return p->strip_built && g_fold_set && p->rows + 1 >= g_fold_rows; }
 
-/* The control shows on the local player's card, outside the picker, and not while joined (the host's count is
- * everyone's: only the host or a player on their own changes it). */
+/* On the local player's card, outside the picker. Not while joined, as the host's count is everyone's. */
 static int CountHidden(void);       /* see "settings in force" */
 static int CtlShown(const Panel* p)
 {
     return p->ctl_ok && p->panel[PANEL_EXPANDED] && p->pick_row < 0 && !CountHidden();
 }
 
-/* The strip's text and colours. The frame's are a slot widget's own, plain, hovered and focused, and so is how thick
- * it is (SlotWidget_ApplyState, which lays the frame out again after it too); the text takes the same colours. */
+/* The frame's colours are a slot widget's own, plain, hovered and focused, and so is how thick it is
+ * (SlotWidget_ApplyState, which lays the frame out again after it too). The text takes the same colours. */
 static void StripDraw(Panel* p)
 {
     if (!p->strip_ok) return;
@@ -79,10 +75,8 @@ static void StripDraw(Panel* p)
     }
 }
 
-/* Makes the strip and links it under the panel, after the extra widgets and on the same condition: its nodes must
- * have taken the UI context of the game's slots (the text's font comes from it). Without it the panel has no strip,
- * and shows every row. A panel gets one by the collapse settings at its build: collapse on, and collapse_rows rows or
- * more. */
+/* Its nodes must have taken the UI context of the game's slots (the text's font comes from it). Without it the panel
+ * has no strip and shows every row. Whether a panel gets one is set by the collapse setting at its build. */
 static void BuildStrip(Panel* p, uint64_t want, const char* how)
 {
     p->strip_built = p->strip_ok = p->strip_focus = p->strip_hover = 0;

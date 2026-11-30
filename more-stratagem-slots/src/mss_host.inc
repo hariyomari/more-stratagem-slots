@@ -1,15 +1,15 @@
 /* ---- the host's settings ----------------------------------------------------------------------------------------- */
 
 /* In co-op the host's slots and page_lock are everyone's. The host puts its own in a row of the mod's shared table
- * (SDK 16: HellForge gives a player who joins later every row when they join); a joined player uses the row's while it
- * is there, and their own again once solo or hosting. Their own are never changed by it. */
+ * (SDK 16, where HellForge gives a late joiner every row). A joined player uses the row while it is there, and it never
+ * changes their own settings. */
 #define HOST_ROW_KEY 0x5453484D5353ull /* "MSSHST" */
 #define HOST_MAGIC 0x3148534Du         /* "MSH1" */
 #define SYNC_EVERY_MS 250u
 #define SHARE_RETRY_MS 5000u
 typedef struct { uint32_t magic, slots, page_lock; } HostRow;
 static int g_can_share;      /* this HellForge has the shared table and the session's role */
-static int g_host_on;        /* joined, with the host's row: its settings are in force */
+static int g_host_on;        /* joined with the host's row there, so its settings are in force */
 static uint32_t g_host_slots;
 static int g_host_lock;
 static uint32_t g_role = HF_SESSION_SOLO;
@@ -50,7 +50,7 @@ static void SyncHost(void)
             }
             else
             {
-                refused_at = ms; /* the loader's log says why; tried again later */
+                refused_at = ms; /* the loader's log says why */
                 LOG_ONCE(LOG_SETTINGS, "co-op: the shared table refused this machine's settings; tried again in %u s",
                          SHARE_RETRY_MS / 1000);
             }

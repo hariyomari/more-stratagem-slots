@@ -7,9 +7,9 @@ static Panel* FindPanel(const uint8_t* panel)
     return NULL;
 }
 
-/* A table entry for the panel. When the table is full the oldest entry is reused; its widgets stay allocated (a panel
- * that still exists may point at them). Each entry has room for MAX_EXTRA widgets (about 75 KB), whatever the count:
- * a panel that comes back at the same address is built again in the same memory, with the count of that time. */
+/* A full table reuses its oldest entry. That entry's widgets stay allocated, as a panel that still exists may point at
+ * them. Every entry has room for MAX_EXTRA widgets (about 75 KB), so a panel that comes back at the same address is
+ * built again in the same memory whatever the count is then. */
 static Panel* AddPanel(uint8_t* panel)
 {
     Panel* p = FindPanel(panel);

@@ -4,9 +4,8 @@
  * stratagems in the list: 11 of the game's own entries, and so 5 rows for the picks. The game shows and takes such an
  * entry only where it can be used (RVA_AVAILABLE: in its objective's area, mostly), and never adds or removes it. So,
  * from PARK_FROM entries of the game's on, those are parked: taken out of the record at ready-up and kept here with
- * their state, like a pick on another page. The HUD list's update asks the game about each (ParkAsk); one that can be
- * used goes back in the list, after the page's picks (so no pick's row moves), and out again when it can't. They take
- * the rows a page leaves free first (LIST_SPARE); a page gets smaller only when more of them are in at once.
+ * their state, like a pick on another page. The HUD list's update asks the game about each (ParkAsk). One that can be
+ * used goes back in the list after the page's picks, so no pick's row moves, and out again when it can't.
  *
  * Never parked: what a loadout can hold (a level's own stratagem, like level 11's FRV), and the entries the game finds
  * by type by itself or that the player expects on every page: */
@@ -25,8 +24,7 @@ static int Parkable(uint32_t type)
     return Info(type) != NULL && !Selectable(type);
 }
 
-/* The parked entries that are in the list: each one's row (or -1), by type among the rows not taken, which it takes.
- * Returns how many. */
+/* Sets row[c] to each parked entry's row in the list, or -1, and marks that row taken. Returns how many are in. */
 static uint32_t FindParks(const uint8_t* list, uint32_t n, uint8_t* taken, int* row)
 {
     uint32_t in = 0;
@@ -45,8 +43,8 @@ static uint32_t FindParks(const uint8_t* list, uint32_t n, uint8_t* taken, int* 
 }
 
 /* A parked entry that was put in the list and is not there any more was used up, as a pick is. Not when the list was
- * full: then an entry appended since has its row (the game's appends write over row 16), and it is still this mod's to
- * put back, as it was at the last change. */
+ * full: then an entry appended since has its row (the game's appends write over row 16), and it is put back as it was
+ * at the last change. */
 static int ParkUsedUp(uint32_t c, const int* row, uint32_t n)
 {
     return g_pager.park_in[c] && row[c] < 0 && n < GAME_LIST_MAX;
@@ -60,12 +58,10 @@ static int ParkPending(void)
     return 0;
 }
 
-/* The list against the pages. Its entries are the items in it, the game's own from ready-up, and whatever was added
- * since (by the mission, or by another mod such as P.S.S.). With page_added, an added loadout stratagem is taken in as
- * an item after the picks, so it is in the pages like them; anything else stays on every page. A page is as many items
- * as fit beside the entries that stay, less LIST_SPARE rows left free for the next addition, so the pages are counted
- * again from the list as it is now. Returns the page's items in the list (not those held from another page, which are
- * in the rows the page leaves free). */
+/* Counts the pages again from the list as it is now. With page_added, a loadout stratagem added since ready-up (by the
+ * mission or another mod) becomes an item after the picks. Anything else added stays on every page. A page is as many
+ * items as fit beside the entries that stay, less LIST_SPARE rows left free for the next addition. Returns the page's
+ * items in the list, without those held from another page. */
 static uint32_t FitPages(const uint8_t* list)
 {
     uint32_t n = Get32(list + LOADOUT_COUNT);
@@ -82,8 +78,7 @@ static uint32_t FitPages(const uint8_t* list)
         ours++;
         if (g_pager.held[k]) held++;
     }
-    /* the parked entries in the list are neither the picks' nor entries that stay; those the game would show now
-     * get rows whether they are in yet or not */
+    /* the parked entries the game would show now get rows whether they are in yet or not */
     int park_row[GAME_LIST_MAX];
     uint32_t parked_in = FindParks(list, n, taken, park_row), wanted = 0;
     for (uint32_t c = 0; c < g_pager.parks; c++)
@@ -97,9 +92,9 @@ static uint32_t FitPages(const uint8_t* list)
         uint32_t type = Get32(e), j = 0, k = 0;
         while (j < g_pager.fixed && fixed_types[j] != type) j++;
         if (j < g_pager.fixed) { fixed_types[j] = 0xFFFFFFFFu; continue; }
-        g_pager.paged = 1; /* something was added: from here on the pages leave rows free for the next */
+        g_pager.paged = 1; /* something was added, so from here on the pages leave rows free */
         if (!g_page_added || !Selectable(type)) continue;
-        /* an item out of the list that was added again (P.S.S. after a change of players) is that item; else a new one */
+        /* an item out of the list and added again (P.S.S. after a change of players) is that item, else a new one */
         while (k < g_pager.items && (g_pager.shown[k] || g_pager.gone[k] || Get32(g_pager.state[k]) != type)) k++;
         if (k == g_pager.items)
         {

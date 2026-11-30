@@ -1,10 +1,8 @@
 /* ---- the page label ---------------------------------------------------------------------------------------------- */
 
 /* "page/pages" at the top right of the in-mission list, while it is open and the picks are in pages. A text node of
- * the game's own kind, made the way a row makes its name (same font, colour, alpha and layer) and given its text the
- * way the row update gives a name, as a child of the list's first row: anchored and pivoted at the top right, so it
- * sits on the row's top right corner, LABEL_Y above it. All of it happens in the list's own update, on its thread.
- * The UI's y grows upwards. */
+ * the game's own kind, made the way a row makes its name and added as a child of the list's first row, LABEL_Y above
+ * its top right corner. All of it happens in the list's own update, on its thread. The UI's y grows upwards. */
 #define LABEL_X 0.0f
 #define LABEL_Y 26.0f
 #define LABEL_ALPHA 0.7f          /* the row names' (0x1835FEB) */
@@ -30,9 +28,9 @@ static Label* FindLabel(const uint8_t* list)
     return NULL;
 }
 
-/* The label of this list, made (again) when it is not in the first row's children: the first time, and after the list
- * is built again (a row's init empties its children). A list at a new address gets a new node, and an old node is
- * never freed or reused for another list: an old list still alive may still have it in its children. */
+/* Makes the label again when it is not in the first row's children, which happens after the list is built again (a
+ * row's init empties its children). An old node is never freed or reused for another list, since an old list still
+ * alive may have it in its children. */
 static uint8_t* LabelOf(uint8_t* list)
 {
     uint8_t* row0 = list + HUD_ROW0;
@@ -84,9 +82,8 @@ static void LabelText(uint8_t* node, const char* text)
     node_layout(node);
 }
 
-/* For the test of a call-in across a page change: for some seconds after a change, each HUD row's entry index, type,
- * state (3: being called in or flashing after), flash time and call-in time left, logged when its type or state
- * changes. */
+/* For testing a call-in across a page change. For some seconds after a change, each HUD row is logged when its type
+ * or state changes (state 3: being called in or flashing after). */
 #define ROW_STRIDE 14176u
 #define ROW_INDEX 14152u          /* u32: the list entry it shows */
 #define ROW_TYPE 14156u
@@ -165,8 +162,8 @@ static void ParkAsk(uint32_t shown)
  *   its linger (row + ROW_LINGER): the row stays shown with the list closed for 2 or 3 s after its state changed from
  *     "on cooldown" to "ready", or from "in hand" or "being called in" to another. An entry on cooldown replaced by
  *     one that is ready looks like that change: the new entry showed by itself, with its code, after the list closed.
- * The rows that show another entry lose both, before and after the list's update: every list that updates within
- * FLASH_LIVE_MS of the change (so not only the first one to come by, and for the updates the states settle in). */
+ * The rows that show another entry lose both, before and after the list's update, in every list that updates within
+ * FLASH_LIVE_MS of the change. More than one list can come by, and the states take some updates to settle. */
 #define ROW_LINGER 14080u         /* float seconds */
 static void SettleRows(uint8_t* list)
 {

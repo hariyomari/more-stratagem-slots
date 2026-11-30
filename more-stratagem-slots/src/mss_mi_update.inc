@@ -1,15 +1,14 @@
 /* ---- every game update ------------------------------------------------------------------------------------------- */
 
-/* The stratagem in hand, every update: the in-hand record is kept on the row its entry is in, an entry in hand that is
- * out of the list is put in it, and a held entry that is done (not in hand any more, landed and called in) leaves the
- * list again, so the rows the page leaves free are free for the next. */
+/* Every update, the in-hand record is kept on the row its entry is in, an entry in hand that is out of the list is put
+ * in it, and a held entry that is done (not in hand any more, landed and called in) leaves the list again. */
 static void FollowHand(ULONGLONG ms)
 {
     Hand hand;
-    int in_hand = HandOf(&hand); /* (also learns the local player's id, for BallEnded) */
+    int in_hand = HandOf(&hand); /* also learns the local player's id, for BallEnded */
     if (g_hand_moved.pending)
     {
-        /* the record this mod wrote an update ago: does the game keep the row? */
+        /* logs whether the game kept the row this mod wrote in the record an update ago */
         g_hand_moved.pending = 0;
         if (!in_hand) LOG_ONCE(LOG_HAND, "in hand: an update after type %u's record was pointed at row %u, no record is "
                                "there", g_hand_moved.type, g_hand_moved.row + 1);
@@ -38,8 +37,8 @@ static void FollowHand(ULONGLONG ms)
     }
     if (odd && ms - odd_since >= HAND_SETTLE_MS)
     {
-        /* still so (the list changed between the code and the hand, or in a way this mod did not make): its type's
-         * entry, put in the list first if it is out */
+        /* Still so, so the list changed between the code and the hand, or in a way this mod did not make. The record
+         * moves to its type's entry, which is put in the list first if it is out. */
         static ULONGLONG tried;      /* the list is not written again every update for an entry that finds no row */
         static uint32_t said_type, said_row;
         uint32_t i = 0;
@@ -91,11 +90,10 @@ static void FollowHand(ULONGLONG ms)
     }
 }
 
-/* The list is still the mission's: one of the game's entries it went to the mission with (Reinforce, Resupply...) is
- * in it. When the mission ends the game puts the profile's loadout, picks only, in the same list, some seconds before
- * it resets it and while the game's state is still the mission's. Those picks are the pages' own types, so the update
- * took the list for a page too full and cut it down to one (seen in the logs up to 0.2.0's first build: 16 -> 14, and
- * 16 -> 13 with another page's entries). Nothing was seen to go wrong after, but the list is not this mod's then. */
+/* 1 while the list is still the mission's, which is when one of the game's entries it went to the mission with
+ * (Reinforce, Resupply...) is in it. When the mission ends the game puts the profile's loadout, picks only, in the
+ * same list, some seconds before it resets it and while the game's state is still the mission's. Those picks are the
+ * pages' own types, so without this check the update takes the list for a page too full and cuts it down to one. */
 static int MissionList(const uint8_t* list)
 {
     uint32_t n = Get32(list + LOADOUT_COUNT);

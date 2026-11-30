@@ -72,7 +72,7 @@ static void CooldownSystems(uint64_t peer, uint32_t slot, uint8_t set_start, flo
     if (g_pager.active && peer == LocalPeer()) MirrorEagles(slot);
 }
 
-/* An Eagle on another page with uses left. */
+/* An Eagle on another page has uses left, or with `below_full` has fewer than its full uses. */
 static int EagleLeft(int below_full)
 {
     for (uint32_t k = 0; k < g_pager.items && g_eagles_ok; k++)
@@ -102,8 +102,8 @@ static uint8_t EaglesUsed(uint8_t* unused, uint8_t* list)
 {
     uint8_t used = g_eagles_used(unused, list);
     if (used || !g_pager.active || list == NULL || list != LocalList() || !EagleLeft(1)) return used;
-    /* an Eagle on another page is below its full uses: Eagle Rearm shows (it is asked for that) on every page, or
-     * with page_rearm = off only on the pages that hold an Eagle, as in a list of the game's own */
+    /* The game asks this to show Eagle Rearm. It shows on every page, or with page_rearm = off only on the pages that
+     * hold an Eagle, as in a list of the game's own. */
     if (g_page_rearm) return 1;
     uint32_t n = Get32(list + LOADOUT_COUNT);
     for (uint32_t i = 0; i < n && i < GAME_LIST_MAX; i++)

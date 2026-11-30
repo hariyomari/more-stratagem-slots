@@ -1,20 +1,19 @@
 /* ---- other players' cards ---------------------------------------------------------------------------------------- */
 
 /* The game sends a player's loadout to the others with its first 4 stratagems only, so another player's card would
- * show its extra slots empty. Each machine sends its own picks 5 and up to the others through HellForge's mod channel
- * (SDK 16: send, HF_ON_MESSAGE), when they change and every REMOTE_RESEND_MS while another player's card is shown (a
- * late joiner gets them too); a card whose record holds no extra entries shows the ones its player sent. Display only:
- * the records stay as the game wrote them. */
+ * show its extra slots empty. Each machine sends its own picks 5 and up through HellForge's mod channel (SDK 16), when
+ * they change and every REMOTE_RESEND_MS while another player's card is shown, so a late joiner gets them too. Only the
+ * display changes, the records stay as the game wrote them. */
 #define RECORD_PEER 0x9E8u           /* u64: the player a loadout screen record is (screen + slot * 0x9F0 + 0x10) */
 #define REMOTE_MAGIC 0x3153534Du     /* "MSS1": a message of picks 5 and up */
 #define REMOTE_MAX 8u                /* players remembered */
 #define REMOTE_RESEND_MS 2000u
-#define REMOTE_SEEN_MS 3000u         /* another player's card was shown this recently: keep sending */
+#define REMOTE_SEEN_MS 3000u         /* keep sending this long after another player's card was shown */
 typedef struct { uint32_t magic, count, types[MAX_EXTRA]; } RemoteMessage;
 typedef struct { uint64_t peer; uint32_t count, types[MAX_EXTRA]; } Remote;
 static Remote g_remote[REMOTE_MAX];
 static uint32_t g_remote_count, g_remote_next;
-static uint32_t g_remote_serial; /* counts the messages taken in: a card refills when it has not seen the latest */
+static uint32_t g_remote_serial; /* messages taken in, a card refills when it hasn't seen the latest */
 static int g_can_send;           /* this HellForge has the mod channel */
 
 static uint64_t RecordPeer(const uint8_t* loadout) { return loadout != NULL ? Get64(loadout + RECORD_PEER) : 0; }
@@ -70,11 +69,11 @@ static void FillExtras(Panel* p, const uint8_t* loadout)
 {
     uint32_t index[MAX_EXTRA], count = 0, found = 0;
     if (loadout != NULL) found = ExtraEntries(loadout, index, &count, p->extra);
-    /* Another player's card: what that player sent, whatever the record holds. The game syncs their record with their
+    /* Another player's card shows what they sent, whatever the record holds. The game syncs their record with their
      * first 4 only, or, to a player who joins later, with the first 16 (so 12 extra: the rest would stay empty). */
     const Remote* r = FindRemote(RecordPeer(loadout));
     if (r != NULL) found = 0;
-    for (uint32_t k = 0; k < MAX_EXTRA; k++) /* (past the count: empty) */
+    for (uint32_t k = 0; k < MAX_EXTRA; k++) /* past the count stays empty */
     {
         uint32_t type = k >= p->extra ? 0 : k < found ? Get32(loadout + LOADOUT_SLOTS + index[k] * LOADOUT_SLOT) :
                         r != NULL && k < r->count ? r->types[k] : 0;
@@ -90,8 +89,8 @@ static void FillExtras(Panel* p, const uint8_t* loadout)
 
 static uint64_t LocalPeer(void);
 
-/* Every frame, from each card's hover test (the cards exist then): sends the local card's picks 5 and up when they
- * changed or are due again, and refills another player's card when a message came in since it last filled. */
+/* Runs every frame from each card's hover test. Sends the local card's picks when they changed or are due again, and
+ * refills another player's card when a message came in since it last filled. */
 static void RemoteCards(Panel* p)
 {
     const uint8_t* loadout = (const uint8_t*)(uintptr_t)Get64(p->panel + PANEL_SHOWN);
@@ -127,7 +126,7 @@ static void RemoteCards(Panel* p)
     int changed = out.count != sent.count || memcmp(out.types, sent.types, out.count * 4) != 0;
     if (!changed && ms - last_sent < REMOTE_RESEND_MS) return;
     last_sent = ms;
-    if (hf->send(self, HF_TO_ALL, &out, 8 + out.count * 4) != 0) return; /* refused: the log says why; tried again */
+    if (hf->send(self, HF_TO_ALL, &out, 8 + out.count * 4) != 0) return; /* refused (the log says why), tried again */
     if (changed) LOG_ONCE(LOG_REMOTE, "sent this card's picks 5 and up to the other players: %u of them", out.count);
     sent = out;
 }

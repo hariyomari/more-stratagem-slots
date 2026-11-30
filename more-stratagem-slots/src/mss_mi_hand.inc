@@ -7,11 +7,10 @@
  *   called in: nothing. The uses, the cooldown and the call-in's end are in the entry and move with it, and the HUD
  *     row works out "being called in" from its entry every frame. It only holds that state for 1.5 s after the
  *     call-in's end (row + ROW_FLASH), whatever entry it shows then.
- * So a page change needs no holding back (page_lock = off): the entry in hand stays in the list, in a row the page
- * leaves free (it is "held"), and the record is pointed at the row it is in now; the ball's row is pointed at its
- * type's entry when the game uses it, the entry put in the list again first if it is out; and the rows whose entry
- * changed lose their flash. A held entry stays until it has landed and been called in, then leaves the list again.
- * With page_lock = on none of this runs: a change waits, as it did before 0.2.0. */
+ * So with page_lock off a page change needs no holding back. The entry in hand stays in the list in a row the page
+ * leaves free (it is "held") and the record is pointed at that row. The ball's row is pointed at its type's entry when
+ * the game uses it, and the rows whose entry changed lose their flash. A held entry leaves the list again once it has
+ * landed and been called in. With page_lock on none of this runs and a change waits. */
 #define ARMED_TYPE 8u
 #define ARMED_PEER 16u
 #define ARMED_ROW 24u
@@ -61,9 +60,8 @@ static int HandOf(Hand* hand)
 /* The last write to the in-hand record, looked at again an update later (does the game keep it?). */
 static struct { int pending; uint32_t type, row; int twin; } g_hand_moved;
 
-/* Points the in-hand record at row `to`, where its entry is now. Only the record this mod expects: the local player's,
- * of that type, naming `from`. The twin (what the thrown ball may take its row from) follows when it names `from`
- * too; either way the ball's row is looked up again by type when the game uses it. */
+/* Points the in-hand record at row `to`, where its entry is now. Only the local player's record of that type naming
+ * `from` is written. The twin (what the thrown ball may take its row from) follows when it names `from` too. */
 static int HandMove(uint32_t type, uint32_t from, uint32_t to, uint32_t count, const char* why)
 {
     Hand hand;
@@ -84,14 +82,11 @@ static int HandMove(uint32_t type, uint32_t from, uint32_t to, uint32_t count, c
 static volatile LONG g_flash_rows;
 static volatile LONG64 g_flash_until; /* GetTickCount64 */
 
-static int g_bring = -1;          /* an item the change under way puts in the list whatever the page: its stratagem is
-                                   * about to be used by the game (landing, or its end without an activation) */
+static int g_bring = -1;          /* an item to put in the list whatever the page, since the game is about to use it */
 
-/* Puts page `to` in the list in place of the current one. The current page's picks are found in the list by type (in
- * order) and kept here; the rest of the list (the game's) stays as it is, and the new page's picks go after it, then
- * the entries held from other pages. 1: changed, 0: not possible, -1: held back.
- * Following a stratagem in hand, only a change that has no free row for the entry in hand is held back. Otherwise
- * (page_lock = on) a change that would move or replace an entry in hand or being called in is, unless forced. */
+/* Puts page `to` in the list in place of the current one. 1 changed, 0 not possible, -1 held back (not when forced).
+ * Following a stratagem in hand, a change is held back only when no row is free for the entry in hand. With page_lock
+ * on, a change that would move or replace an entry in hand or being called in is held back. */
 static int SwitchPage(uint32_t to, const char* why, int force)
 {
     uint8_t* list = LocalList();
@@ -175,11 +170,10 @@ static int SwitchPage(uint32_t to, const char* why, int force)
             want[k] = 4;
     }
 
-    /* The game's entries first, as they are: they always stay. Then the page, after every entry that stays: the HUD
-     * draws granted entries (the mission's, another mod's) before the picks, in the list's order, so with the page in
-     * front of the game's trailing entries (an objective's stratagem, Eagle Rearm) an added stratagem on the page came
-     * before them and they moved from page to page. Then the held entries, in the rows the page leaves free, and the
-     * parked ones. */
+    /* The game's entries go first, then the page, the held entries and the parked ones. The page comes after every
+     * entry that stays: the HUD draws granted entries (the mission's, another mod's) before the picks, in the list's
+     * order, so with the page in front of the game's trailing entries (an objective's stratagem, Eagle Rearm) an added
+     * stratagem on the page came before them and they moved from page to page. */
     uint8_t out[GAME_LIST_MAX][LOADOUT_SLOT];
     int src[GAME_LIST_MAX]; /* each one's row in the list now, or -1 */
     uint8_t held[MAX_ITEMS] = { 0 };
@@ -324,7 +318,6 @@ static int SwitchPage(uint32_t to, const char* why, int force)
         InterlockedExchange64(&g_flash_until, (LONG64)(ms + FLASH_LIVE_MS));
         InterlockedOr(&g_flash_rows, changed);
     }
-    /* the in-hand record follows its entry */
     if (in_hand)
     {
         uint32_t j = 0;
@@ -343,8 +336,7 @@ static int SwitchPage(uint32_t to, const char* why, int force)
 
 /* Before a loadout goes to the mission, the game's systems add their entries: the mission's stratagems in front of the
  * picks, linked ones (Eagle Rearm) and others after. Over 16 in all, the picks past the first page come out of the
- * record into the pages. The additions are what is not a pick, found by type in the picks' order. Without room for a
- * page of at least MIN_PAGE, the last picks are left out instead (the old guard). */
+ * record into the pages. Without room for a page of at least MIN_PAGE, the last picks are left out instead. */
 static void Augment(uint8_t* record)
 {
     uint32_t picks = record != NULL ? Get32(record + LOADOUT_COUNT) : 0;
@@ -409,8 +401,7 @@ static void Augment(uint8_t* record)
             lstrcatA(added_list, one);
         }
 
-    /* With this many entries of the game's, those the player can't use yet don't go to the mission in the list: they
-     * are parked (see "parking"), unless that still leaves no room for a page. */
+    /* Parks the game's entries the player can't use yet (see "parking"), unless that leaves no room for a page. */
     uint8_t park[LOADOUT_MAX] = { 0 };
     uint32_t parks = 0;
     char parked_list[GAME_LIST_MAX * 12] = "";
@@ -578,7 +569,7 @@ static void LoadAssets(uint8_t* entry, uint32_t stage, uint8_t ack, uint64_t by,
         if (g_pager.gone[k] || g_pager.shown[k]) continue;
         memcpy(list + LOADOUT_SLOTS + count++ * LOADOUT_SLOT, g_pager.state[k], LOADOUT_SLOT);
     }
-    for (uint32_t c = 0; c < g_pager.parks && count < HISTORY_MAX; c++) /* and the parked entries */
+    for (uint32_t c = 0; c < g_pager.parks && count < HISTORY_MAX; c++)
     {
         if (g_pager.park_gone[c] || g_pager.park_in[c]) continue;
         memcpy(list + LOADOUT_SLOTS + count++ * LOADOUT_SLOT, g_pager.park_state[c], LOADOUT_SLOT);

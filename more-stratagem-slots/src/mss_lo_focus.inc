@@ -1,6 +1,5 @@
 /* ---- focus ------------------------------------------------------------------------------------------------------- */
 
-
 static void SetState(uint8_t* widget, uint16_t bit, int on)
 {
     uint16_t state, now;
@@ -18,8 +17,7 @@ static int Locked(const uint8_t* widget)
     return (state & STATE_LOCKED) != 0;
 }
 
-/* Focus on extra slot k: the game's focus on its slot 4 (index 3, through the original setter), drawn unfocused, and
- * the extra slot drawn focused. */
+/* The game's focus goes to its slot 4, drawn unfocused, and extra slot k is drawn focused in its place. */
 static void FocusExtra(Panel* p, int k)
 {
     if (p->focus >= 0) SetState(Extra(p, (uint32_t)p->focus), STATE_FOCUS, 0);
@@ -34,8 +32,7 @@ static void FocusExtra(Panel* p, int k)
     }
 }
 
-/* Focus on the fold strip, the same way: the game's focus on its slot 4, drawn unfocused, and the strip drawn
- * focused. The select button is then the strip's (Nav), not the game's slot 4's. */
+/* The same for the fold strip. Nav gives the select button to the strip while it has the focus. */
 static void FocusStrip(Panel* p)
 {
     if (p->focus >= 0) SetState(Extra(p, (uint32_t)p->focus), STATE_FOCUS, 0);
@@ -46,8 +43,7 @@ static void FocusStrip(Panel* p)
     StripDraw(p);
 }
 
-/* Off the extra slot or the strip; the game's next SetFocus then starts from no focus (its slot 4 is already drawn
- * unfocused). */
+/* Clears the game's focus too, so its next SetFocus starts from none (its slot 4 is already drawn unfocused). */
 static void UnfocusExtra(Panel* p)
 {
     if (p->focus < 0 && !p->strip_focus) return;
@@ -62,12 +58,8 @@ static void UnfocusExtra(Panel* p)
     Put32(p->panel + PANEL_PREV_FOCUS, 0xFFFFFFFFu);
 }
 
-/* The panel's rows a step further towards the fold as it is now, and its layout for that (see "the fold strip"): by
- * the time since the last step, so the whole way takes FOLD_SECONDS at any frame rate. The first call after the fold
- * changed only starts the clock (and the strip's text changes). While the picker has the card, the rows are not in
- * their places anyway: there they are at the fold at once, as they always are with collapse_animate off. A slot that
- * goes out of sight loses the focus. */
-/* One position a step towards `to`, by the time since its last step (the first call only starts the clock). */
+/* Moves *pos towards `to` by the time since its last step, so the whole way takes FOLD_SECONDS at any frame rate. The
+ * first call only starts the clock. */
 static void StepTo(float* pos, LONGLONG* tick, float to, int at_once, LONGLONG now)
 {
     static LONGLONG per_second;
@@ -88,6 +80,9 @@ static void StepTo(float* pos, LONGLONG* tick, float to, int at_once, LONGLONG n
     *tick = *pos == to ? 0 : now;
 }
 
+/* Steps the panel's rows and the strip towards where the fold puts them (see "the fold strip"). They get there at once
+ * with collapse_animate off and while the picker has the card, where the rows are not in their places anyway. A slot
+ * that goes out of sight loses the focus. */
 static void SyncFold(Panel* p)
 {
     if (!p->built) return;
@@ -106,9 +101,9 @@ static void SyncFold(Panel* p)
     PlaceSlots(p, p->pick_row);
 }
 
-/* The strip and the control as the card is now: the strip in use or not (it comes into use folded), the control shown
- * or not (the card's local flag comes with its refresh, after its build, and a host's arrival hides it). The first
- * time after a build, the strip is in place at once; after that it slides. */
+/* Checks each frame whether the strip is in use and the control shown. The card's local flag comes with its refresh,
+ * after its build, and a host's arrival hides the control. The strip is in place at once the first time after a build
+ * and slides after that. */
 static void SyncState(Panel* p)
 {
     int strip = StripWanted(p), ctl = CtlShown(p);
@@ -116,7 +111,7 @@ static void SyncState(Panel* p)
     {
         if (strip && !p->strip_ok)
         {
-            p->folded = 1; /* back in use: folded, whatever the fold was before */
+            p->folded = 1; /* comes back into use folded */
             p->fold_pos = 0.0f;
         }
         if (!strip && p->strip_focus) UnfocusExtra(p);
@@ -128,8 +123,8 @@ static void SyncState(Panel* p)
     p->synced = 1;
 }
 
-/* The count in force changed while the card is up: it shows that many extra slots from now on. Slots taken away are
- * emptied (they come back empty), and the local card's record is committed again (CommitAgain) to cut its picks. */
+/* The slot count changed while the card is up. Slots taken away are emptied, and the local card's record is committed
+ * again (CommitAgain) to cut its picks. */
 static void Recount(Panel* p)
 {
     uint32_t was = p->extra;

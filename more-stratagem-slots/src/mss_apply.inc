@@ -1,13 +1,12 @@
 /* ---- settings in force ------------------------------------------------------------------------------------------- */
 
-/* The globals from g_own and the host's row. The page keys, the wheel, page_rearm and the collapse settings at any
- * time; slots, page_lock and page_added outside a mission (and its loading) only, the host's too, so the pages play a
- * mission with what they started it with. Open loadout cards follow the count. It goes above 4 only with the loadout
- * screen's code known; its hooks go in the first time it does. */
+/* Sets the globals from g_own and the host's row. Slots, page_lock and page_added, the host's too, change only outside
+ * a mission and its loading, so the pages play a mission with what they started it with. The rest change at any time.
+ * The count goes above 4 only if the loadout screen's code is known, and its hooks go in the first time it does. */
 static void InstallLoadoutHooks(HfMod* mod);
 static int g_ticking;    /* Tick is registered */
 static int g_code_checked; /* GameLoaded checked the game's code */
-static volatile LONG g_in_game; /* a mission or its loading (Tick): slots, page_lock and page_added wait */
+static volatile LONG g_in_game; /* a mission or its loading, set by Tick */
 
 static int InGame(void)
 {
@@ -27,12 +26,12 @@ static void ApplySettings(int start)
     if (s->wheel != g_wheel_on)
     {
         g_wheel_on = s->wheel;
-        if (g_wheel_on && g_hooked && g_ticking) StartWheel(); /* off: Tick stops taking the wheel (the thread stays) */
+        if (g_wheel_on && g_hooked && g_ticking) StartWheel(); /* off keeps the thread, Tick stops taking the wheel */
     }
     if (!start && s->page_rearm != g_page_rearm)
         LOG_ONCE(LOG_SETTINGS, "page_rearm %s", s->page_rearm ? "on" : "off");
     g_page_rearm = s->page_rearm;
-    if (!start && InGame()) return; /* the rest after the mission (asked again at every sync) */
+    if (!start && InGame()) return; /* the rest waits for the mission to end, every sync asks again */
 
     uint32_t slots = g_host_on ? g_host_slots : s->slots;
     if (slots > GAME_SLOTS && g_code_checked && !g_loadout_code)
@@ -57,12 +56,11 @@ static void ApplySettings(int start)
     g_page_added = s->page_added;
 }
 
-/* The count control's: not there while joined (the host's count is everyone's), and off during a mission. */
+/* The count control is hidden while joined, since the host's count is everyone's, and locked during a mission. */
 static int CountHidden(void) { return g_role == HF_SESSION_JOINER; }
 static int CountLocked(void) { return CountHidden() || g_host_on || InGame(); }
 
-/* The count control: the player's own slots set, saved and in force at once (every open card follows). 1 if it
- * changed. */
+/* The count control's change is saved and in force at once, and every open card follows. 1 if it changed. */
 static void MenuPublish(void);
 static uint32_t OwnSlots(void) { return g_own.slots; }
 static int SetCount(uint32_t slots)
@@ -76,8 +74,7 @@ static int SetCount(uint32_t slots)
     return 1;
 }
 
-/* Every game update: the menu's Apply (saved, then in force), and the
- * host's settings and those in force every SYNC_EVERY_MS. */
+/* Runs every game update. Takes the menu's Apply at once and syncs the host's settings every SYNC_EVERY_MS. */
 static int MenuTake(Settings* out);
 static void MenuPublish(void);
 static void MenuKeyTick(void);

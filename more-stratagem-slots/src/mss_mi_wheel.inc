@@ -2,10 +2,10 @@
 
 /* GetAsyncKeyState has no wheel, and the mod has no way into the game's own input on its update, so a low-level mouse
  * hook on a thread of the mod's own sees the wheel. While the list is open with pages and the game has focus, each
- * notch (120) counts a step, up = next page (the previous with page_wheel_invert), and the wheel message goes no
- * further (best effort: a game reading raw input may still see it). The game update takes the steps. "Open" expires by itself (g_wheel_until, renewed by
- * every game update that sees the list open and, with the label's hook, drawn), so the wheel is never kept from
- * anything else if the game stops updating or the list goes away without closing. */
+ * notch counts a step for the game update to take, and the wheel message goes no further (a game reading raw input
+ * may still see it). "Open" expires by itself (g_wheel_until, renewed by every game update that sees the list open
+ * and, with the label's hook, drawn), so the wheel is never kept from anything else if the game stops updating or the
+ * list goes away without closing. */
 #define WHEEL_LIVE_MS 250u
 static volatile LONG64 g_wheel_until; /* GetTickCount64 */
 static volatile LONG g_wheel_steps;   /* + next, - previous */
@@ -13,9 +13,8 @@ static HHOOK g_mouse_hook;
 static HANDLE g_wheel_thread;
 static DWORD g_wheel_thread_id;
 
-/* While the count control is being typed into (and its card updated in the last 250 ms, with the game in front): every
- * key goes to it and not to the game. A key let go whose press the hook took is taken too, so the game never sees half
- * a key. The Windows keys and Alt+Tab go through. */
+/* While the count control is being typed into, every key goes to it and not to the game. A key let go whose press the
+ * hook took is taken too, so the game never sees half a key. */
 static HHOOK g_keyboard_hook;
 static LRESULT CALLBACK KeyboardHook(int code, WPARAM message, LPARAM data)
 {
@@ -103,7 +102,7 @@ static DWORD WINAPI WheelThread(void* unused)
 
 static void StartWheel(void)
 {
-    if ((!g_wheel_on && !g_loadout_hooked) || g_wheel_thread != NULL) return; /* (the count control takes it too) */
+    if ((!g_wheel_on && !g_loadout_hooked) || g_wheel_thread != NULL) return; /* the count control needs it too */
     g_wheel_thread = CreateThread(NULL, 0, WheelThread, NULL, 0, &g_wheel_thread_id);
     if (g_wheel_thread == NULL) hf->log(self, "mouse wheel: no thread (error %lu); the page keys still work", GetLastError());
 }
@@ -113,7 +112,7 @@ static void StopWheel(void)
     InterlockedExchange64(&g_wheel_until, 0);
     if (g_wheel_thread == NULL) return;
     PostThreadMessageW(g_wheel_thread_id, WM_QUIT, 0, 0);
-    CloseHandle(g_wheel_thread); /* not waited for: the DLL stays loaded, and the hook goes when the thread ends */
+    CloseHandle(g_wheel_thread); /* not waited for, the DLL stays loaded and the hook goes when the thread ends */
     g_wheel_thread = NULL;
 }
 
