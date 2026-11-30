@@ -621,8 +621,8 @@ static Panel* AddPanel(uint8_t* panel)
 {
     Panel* p = FindPanel(panel);
     if (p != NULL) return p;
-    uint8_t* widgets = VirtualAlloc(NULL, (size_t)MAX_EXTRA * WIDGET_SIZE + STRIP_BYTES + CTL_BYTES,
-                                    MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    uint8_t* widgets = (uint8_t*)VirtualAlloc(NULL, (size_t)MAX_EXTRA * WIDGET_SIZE + STRIP_BYTES + CTL_BYTES,
+                                              MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (widgets == NULL)
     {
         LOG_ONCE(LOG_BUILD, "could not allocate the extra slot widgets (error %lu)", GetLastError());
@@ -3732,11 +3732,11 @@ static int PagesLive(void)
     return list != NULL && MissionList(list);
 }
 
-HF_MOD_EXPORT uint32_t mss_version(void) { return g_started ? MSS_VERSION : 0; }
+extern "C" HF_MOD_EXPORT uint32_t mss_version(void) { return g_started ? MSS_VERSION : 0; }
 
-HF_MOD_EXPORT uint32_t mss_slots(void) { return g_started ? g_slots : 0; }
+extern "C" HF_MOD_EXPORT uint32_t mss_slots(void) { return g_started ? g_slots : 0; }
 
-HF_MOD_EXPORT uint32_t mss_get_slots(const void* card, uint32_t* types, uint32_t capacity)
+extern "C" HF_MOD_EXPORT uint32_t mss_get_slots(const void* card, uint32_t* types, uint32_t capacity)
 {
     /* a card with no extra slots (built with slots = 4, or before the loadout hooks went in) is the game's: not read */
     if (!g_started || card == NULL || (types == NULL && capacity != 0)) return 0;
@@ -3751,11 +3751,11 @@ HF_MOD_EXPORT uint32_t mss_get_slots(const void* card, uint32_t* types, uint32_t
     return PanelSlots(p);
 }
 
-HF_MOD_EXPORT uint32_t mss_page(void) { return PagesLive() ? g_pager.page : 0; }
+extern "C" HF_MOD_EXPORT uint32_t mss_page(void) { return PagesLive() ? g_pager.page : 0; }
 
-HF_MOD_EXPORT uint32_t mss_page_count(void) { return PagesLive() ? g_pager.pages : 0; }
+extern "C" HF_MOD_EXPORT uint32_t mss_page_count(void) { return PagesLive() ? g_pager.pages : 0; }
 
-HF_MOD_EXPORT uint32_t mss_picks(MssPick* picks, uint32_t capacity)
+extern "C" HF_MOD_EXPORT uint32_t mss_picks(MssPick* picks, uint32_t capacity)
 {
     if (!PagesLive() || (picks == NULL && capacity != 0)) return 0;
     uint32_t items = g_pager.items < MAX_ITEMS ? g_pager.items : MAX_ITEMS;
@@ -3769,7 +3769,7 @@ HF_MOD_EXPORT uint32_t mss_picks(MssPick* picks, uint32_t capacity)
     return items;
 }
 
-HF_MOD_EXPORT int mss_set_page(uint32_t page)
+extern "C" HF_MOD_EXPORT int mss_set_page(uint32_t page)
 {
     if (!PagesLive() || page >= g_pager.pages) return 0;
     InterlockedExchange(&g_page_request, (LONG)page);
@@ -5292,7 +5292,7 @@ static void GameLoaded(HfMod* mod, HfEvent event, void* user)
 }
 
 /* Taken out of the running game (or replaced): stop the wheel's thread, which the API doesn't know about. */
-HF_MOD_EXPORT int hellforge_mod_unload(const HfApi* api, HfMod* mod, uint32_t reason)
+extern "C" HF_MOD_EXPORT int hellforge_mod_unload(const HfApi* api, HfMod* mod, uint32_t reason)
 {
     (void)api; (void)mod; (void)reason;
     StopWheel();
