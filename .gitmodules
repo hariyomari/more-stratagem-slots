@@ -1,0 +1,3 @@
+[submodule "more-stratagem-slots/src/kit"]
+	path = more-stratagem-slots/src/kit
+	url = git@github.com:hariyomari/hariyomari-mod-kit.git
