@@ -1,0 +1,96 @@
+# Dragging the menu by its title line and its other empty places. Rows and boxes do not drag it.
+load 1
+game on
+event game_loaded
+tap ctrl plus
+quiet on
+frame
+quiet off
+
+# A press on the title line, left of the title. The menu follows the mouse from the next frame.
+mouse 750 280
+press
+frame
+mouse 850 330
+frame
+
+# The mouse far off the screen: the menu stops at the screen's edge. Let go there.
+mouse 5000 5000
+frame
+release
+frame
+
+# At the bottom right corner a hover card has no room right of the mouse or under it: it goes left and up.
+mouse 1700 1000
+frame
+
+# Back to the middle by the title's text (no hover card while dragging), then 100 right and 50 down.
+quiet on
+mouse 1600 545
+press
+frame
+mouse 909 287
+frame
+release
+frame
+mouse 900 287
+press
+frame
+quiet off
+mouse 1000 337
+frame
+release
+frame
+
+# A press on a row's name, then on the number's box, then on a dark button (apply), each followed by a move:
+# the menu stays.
+mouse 900 405
+press
+frame
+mouse 700 300
+frame
+release
+frame
+mouse 1256 405
+press
+frame
+mouse 700 300
+frame
+release
+frame
+mouse 1206 845
+press
+frame
+mouse 700 300
+frame
+release
+frame
+
+# A group's line and the footer between the legend and the buttons do drag it.
+quiet on
+mouse 900 530
+press
+frame
+mouse 900 540
+frame
+release
+frame
+quiet off
+frame
+quiet on
+mouse 1000 855
+press
+frame
+mouse 1000 835
+frame
+release
+frame
+quiet off
+frame
+
+# Closed and opened again, the menu is where it was left.
+tap ctrl plus
+frame
+frame
+tap ctrl plus
+frame

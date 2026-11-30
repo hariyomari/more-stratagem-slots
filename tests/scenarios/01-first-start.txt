@@ -1,0 +1,19 @@
+# First start: there is no settings file, so the mod writes one with the defaults.
+ls Local
+load 1
+ls Local
+ls Local\hariyomari
+file Local\hariyomari\more-stratagem-slots.ini
+ls mods
+ls mods\more-stratagem-slots
+
+# The game's code is not there: no game-thread update is registered, and the menu's keys do nothing.
+event game_loaded
+tap ctrl plus
+frame
+
+# The next start reads the file and leaves it as it is.
+restart
+load 1
+ls Local\hariyomari
+file Local\hariyomari\more-stratagem-slots.ini

@@ -1,0 +1,58 @@
+# Hover cards: a row's name (its default and what it does), the crowns, the legend, the version and the title.
+load 1
+game on
+event game_loaded
+tap ctrl plus
+quiet on
+frame
+quiet off
+
+# Every row's name in turn. The row is lit up to its control.
+mouse 800 355
+frame
+mouse 800 385.5
+frame
+mouse 800 416
+frame
+mouse 800 446.5
+frame
+mouse 800 507
+frame
+mouse 800 537.5
+frame
+mouse 800 568
+frame
+mouse 800 598.5
+frame
+mouse 800 629
+frame
+mouse 800 659.5
+frame
+mouse 800 690
+frame
+mouse 800 750.5
+frame
+
+# The crowns beside "stratagem slots" and "page lock", then the legend under the rows.
+mouse 882 355
+frame
+mouse 824.5 629
+frame
+mouse 760 795
+frame
+
+# The version (its release date) and the title (the mod's id).
+mouse 1090 289
+frame
+mouse 900 287
+frame
+
+# No card: over a row's control, in the gap before it, on a group's line, and off the menu.
+mouse 1156 385.5
+frame
+mouse 1098 355
+frame
+mouse 800 480
+frame
+mouse 300 300
+frame
