@@ -9,14 +9,14 @@ A mod for [HellForge](https://github.com/SkyeShade/HellForge) allowing you to br
 ## Preview
 
 <p>
-  <img src="assets/demo/loadout-fill-folded-12.png" width="273">
-  <img src="assets/demo/loadout-fill-unfolded-12.png" width="267">
-  <img src="assets/demo/loadout-fold-demo-12.gif" width="260">
+  <img src="assets/loadout-fill-folded-12.png" width="273">
+  <img src="assets/loadout-fill-unfolded-12.png" width="267">
+  <img src="assets/loadout-fold-demo-12.gif" width="260">
 </p>
 
 <p>
-  <img src="assets/demo/stratagem-paged-static-20.png" width="300">
-  <img src="assets/demo/stratagem-paged-demo-20.gif" width="441">
+  <img src="assets/stratagem-paged-static-20.png" width="300">
+  <img src="assets/stratagem-paged-demo-20.gif" width="441">
 </p>
 
 ## Installation
@@ -41,6 +41,8 @@ Your own card has a bar under its slots with the number of stratagem slots in it
 ## Settings
 
 Press Insert in the game to open the settings. Change what you like and press APPLY.
+
+<img src="assets/settings-menu.png" width="450">
 
 In co-op, the settings marked Shared below (with a crown in the menu) use the host's value for everyone in the lobby.
 
