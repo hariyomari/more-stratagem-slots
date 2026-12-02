@@ -2,7 +2,6 @@
 #include "mss_apply.hpp"
 
 #include "mod-kit/hmk_page.hpp"
-#include "mss_entry.hpp"
 #include "mss_game.hpp"
 #include "mss_host.hpp"
 #include "mss_menu.hpp"
@@ -25,7 +24,6 @@ using globals::hostSlots;
 using globals::keyNext;
 using globals::keyPrev;
 using globals::loadoutCode;
-using globals::loadoutHooked;
 using globals::own;
 using globals::pageAdded;
 using globals::pageLock;
@@ -97,8 +95,6 @@ void enforce(int start)
         globals::slots = slots;
         extra = slots - game::kGameSlots;
     }
-    if (extra != 0 && hooked && !loadoutHooked && loadoutCode)
-        entry::installLoadoutHooks(hfMod);
 
     int lock = hostOn ? hostLock : s->pageLock;
     if (!start && (lock != pageLock || s->pageAdded != pageAdded))

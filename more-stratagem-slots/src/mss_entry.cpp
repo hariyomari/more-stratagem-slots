@@ -55,7 +55,6 @@ using globals::hfMod;
 using globals::hooked;
 using globals::hookTried;
 using globals::labelOk;
-using globals::lateHooks;
 using globals::loadoutCode;
 using globals::loadoutHooked;
 using globals::pageLock;
@@ -250,9 +249,8 @@ void gameLoaded(HfMod* mod, HfEvent event, void* user)
 namespace entry
 {
 
-// The loadout screen's hooks go in with the rest when the count is above 4, else the first time it
-// goes above 4. The commit goes first, so the record keeps its extra slots from the first refresh
-// on.
+// The loadout screen's hooks go in with the rest, at 4 too, as the count control is on the loadout
+// screen. The commit goes first, so the record keeps its extra slots from the first refresh on.
 void installLoadoutHooks(HfMod* mod)
 {
     static const struct
@@ -314,8 +312,6 @@ void installLoadoutHooks(HfMod* mod)
     };
     if (loadoutHooked || !loadoutCode)
         return;
-    ULONGLONG started = GetTickCount64();
-    lateHooks = hooked; // after the main hooks a loadout screen may be up already
     for (uint32_t i = 0; i < sizeof loadoutHooks / sizeof loadoutHooks[0]; i++)
         if (hfApi->hook(mod,
                         hfGame + loadoutHooks[i].rva,
@@ -330,14 +326,6 @@ void installLoadoutHooks(HfMod* mod)
             return;
         }
     loadoutHooked = 1;
-    if (lateHooks && ticking)
-        wheel::start(); // for the count control
-    if (lateHooks)
-        hfApi->log(
-            mod,
-            "loadout screen hooks in after %u ms (the count went above 4); a loadout screen up now gets its "
-            "extra slots the next time it opens",
-            static_cast<unsigned>(GetTickCount64() - started));
 }
 
 // Every hook, in one go. Not in the game-loaded event: HellForge sends that event to the mods one
@@ -393,8 +381,7 @@ void installHooks(HfMod* mod)
         // the log says why
         if (hfApi->hook(mod, hfGame + hooks[i].rva, hooks[i].detour, hooks[i].original) != 0)
             return;
-    if (extra != 0)
-        installLoadoutHooks(mod);
+    installLoadoutHooks(mod); // at 4 too, for the count control
     labelOk = labelCode && hfApi->hook(mod,
                                        hfGame + rva::kListUpdate,
                                        reinterpret_cast<void*>(label::listUpdateHook),
@@ -464,7 +451,7 @@ void installHooks(HfMod* mod)
         static_cast<unsigned>(GetTickCount64() - started),
         slots,
         extra == 0
-            ? " (the game's loadout screen until the count goes above 4; pages for what other mods add)"
+            ? " (pages for what other mods add)"
         : !loadoutHooked ? " (loadout screen hooks refused: the game's)"
                          : "",
         !foldOn   ? "off"
@@ -503,7 +490,7 @@ extern "C" HF_MOD_EXPORT int hellforge_mod_init(const HfApi* api, HfMod* mod)
     settings::load();
     settings::enforce(1);
     if (extra == 0)
-        hfApi->log(mod, "slots = 4: the game's loadout screen; pages only for what other mods add");
+        hfApi->log(mod, "slots = 4: pages only for what other mods add");
     // other players' cards (remote::sync) and the host's settings need the mod channel, which is
     // SDK 16. Done whatever the count, as a player at 4 may follow a host above it.
     if (HMK_HAS(send))

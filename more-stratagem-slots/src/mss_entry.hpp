@@ -5,7 +5,6 @@
 namespace entry
 {
 
-void installLoadoutHooks(HfMod* mod);
 void installHooks(HfMod* mod);
 
 } // namespace entry

@@ -75,7 +75,6 @@ namespace globals
 
 int loadoutCode;   // the loadout screen's code matched, so the count can go above 4
 int loadoutHooked; // its hooks are in
-int lateHooks;     // the hooks went in after the first loadout screen may have been built
 
 } // namespace globals
 

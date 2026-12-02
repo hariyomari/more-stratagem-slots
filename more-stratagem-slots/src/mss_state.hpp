@@ -93,7 +93,6 @@ namespace globals
 
 extern int loadoutCode;
 extern int loadoutHooked;
-extern int lateHooks;
 
 } // namespace globals
 

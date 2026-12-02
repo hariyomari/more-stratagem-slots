@@ -10,7 +10,6 @@
 
 using globals::extra;
 using globals::hfGame;
-using globals::lateHooks;
 
 namespace
 {
@@ -219,23 +218,12 @@ void syncPickLayout(uint8_t* screen)
 // Builds a panel's extra slots at its first sight since its build. nullptr when it has none. A card
 // built at 4 stays the game's until its next build, whatever the count does in between. A panel
 // with no entry was built before the hooks. It gets the count now (the first screen comes after
-// them anyway), or nothing after late hooks, as its screen may be up already.
+// them anyway).
 Panel* ready(uint8_t* panel, const char* how)
 {
     Panel* p = find(panel);
     if (p == nullptr)
     {
-        if (lateHooks)
-        {
-            if (lateHooks)
-                LOG_ONCE(
-                    logs::kBuild,
-                    "panel %p (%s): built before the loadout hooks went in; its extra slots come at its "
-                    "next build",
-                    static_cast<void*>(panel),
-                    how);
-            return nullptr;
-        }
         p = add(panel);
         if (p != nullptr)
             p->buildExtra = extra;
