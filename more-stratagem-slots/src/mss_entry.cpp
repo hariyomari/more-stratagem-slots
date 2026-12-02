@@ -318,8 +318,17 @@ void installLoadoutHooks(HfMod* mod)
                         loadoutHooks[i].detour,
                         loadoutHooks[i].original) != 0)
         {
+            // the ones already in come out too, so the card isn't left half modded
+            int canUnhook = HMK_HAS(unhook);
+            int undone = canUnhook;
+            for (uint32_t k = 0; k < i && canUnhook; k++)
+                if (hfApi->unhook(mod, hfGame + loadoutHooks[k].rva) != 0)
+                    undone = 0;
             hfApi->log(mod,
-                       "a loadout screen hook was refused (the log says why): 4 slots from now on");
+                       undone ? "a loadout screen hook was refused (the log says why): 4 slots from "
+                                "now on, the game's loadout screen"
+                              : "a loadout screen hook was refused (the log says why): 4 slots from "
+                                "now on, but some of the hooks already in stay");
             loadoutCode = 0;
             slots = game::kGameSlots;
             extra = 0;
